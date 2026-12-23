@@ -1,0 +1,10 @@
+﻿// =============================================================================
+// OnSealerExit_ST008.simtalk
+// 对象路径: .GM_D2UX_Lib.Frame_Rocker.OnSealerExit_ST008
+// 功能: Rocker ST008_A 涂胶完成出站时，为工件写入涂胶时间戳（GlueStartTime）
+// 使用: 挂载到 ST008_A 涂胶工位的 ExitCtrl
+// =============================================================================
+
+@.GlueStartTime := EventController.SimTime
+@.IsGlueExpired := false
+@.move

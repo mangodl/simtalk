@@ -1,0 +1,11 @@
+# Plant Simulation temporary & backup files
+model/*.bak
+model/*.spp.tmp
+*.log
+
+# Python / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+~$*.xlsx

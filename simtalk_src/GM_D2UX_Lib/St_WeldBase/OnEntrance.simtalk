@@ -1,0 +1,17 @@
+﻿// =============================================================================
+// OnEntrance.simtalk
+// 对象路径: .GM_D2UX_Lib.St_WeldBase.OnEntrance
+// 功能: 工位进站前申请干涉区互斥锁（如 Center Pillar 110R1/R3 与 110R2 干涉区）
+// 使用: 挂载到 St_WeldBase 的 EntranceCtrl（勾选 Before Actions）
+// =============================================================================
+
+var zone : string := ?.InterlockZone
+var zTbl : object := root.tbl_InterlockZones
+var tLock : real  := str_to_num(root.tbl_Params["Value", "t_interlock"])
+
+if zone /= "" and zTbl /= void
+    // 若干涉区被占用，则等待释放（单点锁定，无嵌套防死锁）
+    waituntil zTbl[1, zone] = false prio 1
+    zTbl[1, zone] := true
+    wait tLock   // PLC 互锁握手延迟
+end

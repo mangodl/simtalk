@@ -1,0 +1,32 @@
+﻿// =============================================================================
+// OnExit.simtalk
+// 对象路径: .GM_D2UX_Lib.St_WeldBase.OnExit
+// 功能: 工位出站释放干涉区互斥锁 + 累计焊点数并在阶段三触发电极帽修磨(Tip Dress)
+// 使用: 挂载到 St_WeldBase 的 ExitCtrl（勾选 Rear / 常规出站）
+// =============================================================================
+
+var zone : string := ?.InterlockZone
+var zTbl : object := root.tbl_InterlockZones
+var pTbl : object := root.tbl_Params
+
+// 1. 放行工件
+@.move
+
+// 2. 释放干涉区互斥锁
+if zone /= "" and zTbl /= void
+    zTbl[1, zone] := false
+end
+
+// 3. 电极帽修磨计数（阶段二 TipDress_Enabled=0 跳过，阶段三置 1 生效）
+if str_to_num(pTbl["Value", "TipDress_Enabled"]) = 1 and ?.SpotCount > 0
+    ?.TipSpotCounter += ?.SpotCount
+    var tdInterval : integer := str_to_num(pTbl["Value", "TipDress_Interval"])
+    var tdDuration : real    := str_to_num(pTbl["Value", "TipDress_Duration"])
+
+    if ?.TipSpotCounter >= tdInterval
+        ?.TipSpotCounter := 0
+        ?.Paused := true
+        wait tdDuration
+        ?.Paused := false
+    end
+end

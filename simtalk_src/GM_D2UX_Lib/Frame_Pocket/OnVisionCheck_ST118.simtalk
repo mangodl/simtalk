@@ -1,0 +1,21 @@
+﻿// =============================================================================
+// OnVisionCheck_ST118.simtalk
+// 对象路径: .GM_D2UX_Lib.Frame_Pocket.OnVisionCheck_ST118
+// 功能: Pocket ST118_I 螺柱视觉检测 — 判定良率并执行 NG 分流至 DUMP 废品斗
+// 使用: 挂载到 ST118_I 工位的 ExitCtrl
+// =============================================================================
+
+var pTbl : object := root.tbl_Params
+var ngRate : real := str_to_num(pTbl["Value", "PKT_ST118_NGRate"])
+var tDump  : real := str_to_num(pTbl["Value", "PKT_ST118_DumpExtra"])
+
+// 阶段二若想跑纯零不良基准，只需在参数表将 PKT_ST118_NGRate 置 0
+if z_uniform(1, 0, 1) < ngRate
+    @.IsNG := true
+    wait tDump                  // 120R1 抓至 DUMP 废品斗的额外耗时（占用机器人）
+    current.OutputNG += 1
+    @.move(ST_DUMP)             // 分流至废品斗，不进入 ST119_T 打标与 ST120_U 下料
+else
+    @.IsNG := false
+    @.move(ST119_T)             // 良品进入打标工位
+end

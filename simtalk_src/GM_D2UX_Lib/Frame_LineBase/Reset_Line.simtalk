@@ -1,0 +1,19 @@
+﻿// =============================================================================
+// Reset_Line.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_LineBase.Reset_Line
+// 功能: 仿真 Reset 时清零产线产量、NG、涂胶报废与各工位焊点修磨计数器
+// =============================================================================
+
+current.OutputOK        := 0
+current.OutputNG        := 0
+current.OutputGlueScrap := 0
+
+var i : integer
+var obj : object
+
+for i := 1 to current.NumNodes
+    obj := current.Node(i)
+    if obj.getAttrNo("TipSpotCounter") > 0
+        obj.TipSpotCounter := 0
+    end
+next

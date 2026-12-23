@@ -1,0 +1,45 @@
+﻿// =============================================================================
+// Init_Line.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_LineBase.Init_Line
+// 功能: 产线通用初始化 — 反射遍历子对象，凡带有 ParamKey 属性的工位自动查表注入节拍
+// =============================================================================
+
+var pTbl : object := root.tbl_Params
+var i : integer
+var obj : object
+var key : string
+var tSpotRob : real := str_to_num(pTbl["Value", "t_spot_robot"])
+var tClamp   : real := str_to_num(pTbl["Value", "t_clamp"])
+
+// 1. 清零本线计数器
+current.Reset_Line
+
+// 2. 遍历当前产线 Frame 内的所有子对象，自动注入参数
+for i := 1 to current.NumNodes
+    obj := current.Node(i)
+
+    // 2.1 若为 St_WeldBase 派生工位且配置了 ParamKey，则按焊点数/单点时间刷新 ProcTime
+    if obj.getAttrNo("ParamKey") > 0 and obj.ParamKey /= ""
+        key := obj.ParamKey
+        if pTbl.find({0, 1}..{0, *}, key)
+            if obj.getAttrNo("SpotCount") > 0
+                obj.SpotCount := str_to_num(pTbl["Value", key])
+                obj.ClampTime := tClamp
+                obj.ProcTime  := obj.SpotCount * tSpotRob + obj.ClampTime
+            else
+                obj.ProcTime  := str_to_num(pTbl["Value", key])
+            end
+        end
+    end
+
+    // 2.2 同步操作员人数（若为 WorkerPool，PS16 内部类名为 NwWorkerPool）
+    if obj.InternalClassName = "NwWorkerPool" or obj.InternalClassName = "WorkerPool"
+        if current.getAttrNo("WorkerCount") > 0 and current.WorkerCount > 0
+            if obj.CreationTable.YDim >= 1
+                obj.CreationTable[2, 1] := current.WorkerCount
+            end
+        end
+    end
+next
+
+print "[Init_Line] ", current.Name, " 参数注入完成"

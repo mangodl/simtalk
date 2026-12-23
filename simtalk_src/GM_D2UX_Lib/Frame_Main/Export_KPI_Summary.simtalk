@@ -1,0 +1,37 @@
+﻿// =============================================================================
+// Export_KPI_Summary.simtalk
+// 对象路径: .GM_D2UX_Lib.Frame_Main.Export_KPI_Summary
+// 功能: 在 EndSim 时汇总三条线的有效 JPH、NG 数与涂胶超时报废数到 tbl_KPI
+// =============================================================================
+
+var simHours : real := EventController.SimTime / 3600.0
+if simHours <= 0
+    print "[WARN] 仿真时长为 0，跳过 KPI 汇总"
+    return
+end
+
+tbl_KPI.delete
+tbl_KPI[1, 0] := "Line"
+tbl_KPI[2, 0] := "Mode"
+tbl_KPI[3, 0] := "OutputOK"
+tbl_KPI[4, 0] := "OutputNG"
+tbl_KPI[5, 0] := "GlueScrap"
+tbl_KPI[6, 0] := "Net_JPH"
+
+var lines : object[] := [Line_CenterPillar, Line_Pocket, Line_Rocker]
+var i : integer
+var ln : object
+
+for i := 1 to lines.Dim
+    ln := lines[i]
+    if ln /= void
+        tbl_KPI[1, i] := ln.Name
+        tbl_KPI[2, i] := ln.LineMode
+        tbl_KPI[3, i] := ln.OutputOK
+        tbl_KPI[4, i] := ln.OutputNG
+        tbl_KPI[5, i] := ln.OutputGlueScrap
+        tbl_KPI[6, i] := ln.OutputOK / simHours
+    end
+next
+
+print "=== GM D2UX 仿真 KPI 汇总完成（统计时长: ", round(simHours, 2), " h） ==="

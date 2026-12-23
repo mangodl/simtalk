@@ -1,0 +1,57 @@
+﻿ParamKey,Value,Unit,Category,Description
+cfg_CP_Spots,21,spots,Switch,Center Pillar单侧焊点口径: 21(文本) 或 24(布局图)
+cfg_PKT_Spots,21,spots,Switch,Pocket焊点口径: 21(13+8) 或 20(15+5)
+cfg_RKR_ST120,46_NoWeld,mode,Switch,Rocker末序口径: 46_NoWeld / 50_SingleJig / 50_SlideTable
+t_spot_robot,2.8,s,Common,机器人抓枪单点焊节拍
+t_spot_pedestal,2.4,s,Common,固定焊枪单点焊节拍
+t_pick,4.5,s,Common,机器人单次抓件时间
+t_place,4.5,s,Common,机器人单次放件时间
+t_move_short,2.5,s,Common,机器人短距空载移动
+t_move_mid,3.5,s,Common,机器人中距空载移动
+t_clamp,2.5,s,Common,夹具夹紧或松开时间
+t_interlock,0.5,s,Common,干涉区PLC互锁握手延迟
+op_walk_speed,1.0,m/s,Common,操作员步行速度
+op_lightcurtain,2.0,s,Common,退出安全光幕并按双启动按钮
+CP_Workers_Load,1,persons,CP,Center Pillar上料操作员人数(1或2)
+CP_Workers_Unload,1,persons,CP,Center Pillar下料操作员人数(1或2)
+CP_OP_Load,16.0,s,CP,Center Pillar单侧上件(1大+2小含光幕)
+CP_OP_Unload,12.0,s,CP,Center Pillar单件下料检验贴标装箱
+CP_ST110_Spots_R1,4,spots,CP,Center Pillar ST110_G 110R1焊点数
+CP_ST110_Spots_R3,3,spots,CP,Center Pillar ST110_G 110R3焊点数
+CP_ST115_Spots_21,5,spots,CP,Center Pillar ST115_R 固定枪焊点数(21点口径)
+CP_ST115_Spots_24,6,spots,CP,Center Pillar ST115_R 固定枪焊点数(24点口径)
+CP_ST120_Spots_R1,3,spots,CP,Center Pillar ST120_P 120R1焊点数
+CP_ST120_Spots_R2_21,6,spots,CP,Center Pillar ST120_P 120R2焊点数(21点口径)
+CP_ST120_Spots_R2_24,8,spots,CP,Center Pillar ST120_P 120R2焊点数(24点口径)
+CP_Box_Main,210,pcs,CP,冲压主体件26342914箱容
+CP_Box_Small,300,pcs,CP,小件11570174箱容
+CP_Box_FG,80,pcs,CP,成品26378881箱容
+PKT_Workers,1,persons,PKT,Pocket操作员人数(1或2)
+PKT_OP_Load,20.0,s,PKT,Pocket ST110_G夹具1&2共上4件(含光幕)
+PKT_OP_Unload,6.0,s,PKT,Pocket ST120_U成品下料目检装箱
+PKT_Turntable_Rotate,4.5,s,PKT,Pocket ST110_G 180度转台旋转时间
+PKT_ST110_Jig1_Spots,3,spots,PKT,Pocket ST110_G夹具1焊点数
+PKT_ST110_Jig2_Spots_21,10,spots,PKT,Pocket ST110_G夹具2焊点数(21点口径)
+PKT_ST110_Jig2_Spots_20,12,spots,PKT,Pocket ST110_G夹具2焊点数(20点口径)
+PKT_ST115_Spots_21,8,spots,PKT,Pocket ST115_R固定枪焊点数(21点口径)
+PKT_ST115_Spots_20,5,spots,PKT,Pocket ST115_R固定枪焊点数(20点口径)
+PKT_ST117_Stud,5.0,s,PKT,Pocket ST117_D固定螺柱焊(1颗)
+PKT_ST118_Vision,3.5,s,PKT,Pocket ST118_I视觉检测时间
+PKT_ST118_NGRate,0.008,ratio,PKT,Pocket ST118_I首次NG率(暂定0.8%)
+PKT_ST118_DumpExtra,8.0,s,PKT,Pocket NG件丢弃至DUMP额外耗时
+PKT_ST119_Marker,4.5,s,PKT,Pocket ST119_T打标循环时间
+RKR_Workers,2,persons,RKR,Rocker操作员人数(1/2/3)
+RKR_OP_Load1,13.0,s,RKR,Rocker ST100_G人工上件1(含光幕)
+RKR_OP_Load2,10.0,s,RKR,Rocker ST110A_G人工上件2(含光幕)
+RKR_OP_Load3_Unload,19.0,s,RKR,Rocker ST120_G人工上件3+检查下料
+RKR_ST100_Spots,12,spots,RKR,Rocker ST100_G 100R1焊点数
+RKR_ST008_SealerTime,7.8,s,RKR,Rocker ST008_A涂胶总耗时(267mm 2道)
+RKR_Glue_OpenTime_Max,1800,s,RKR,Rocker结构胶OpenTime上限(暂定30min=1800s，待客户确认)
+RKR_Glue_TimeoutRule,Scrap,rule,RKR,涂胶超时规则: Scrap(报废) 或 Rework(返工)
+RKR_Slide_Shift,4.0,s,RKR,Rocker ST110A/B_G双工位滑台单次切换时间
+RKR_ST110B_Spots,17,spots,RKR,Rocker ST110B_G 110R1焊点数
+RKR_ST115_Spots,17,spots,RKR,Rocker ST115_R固定枪焊点数
+RKR_ST120_ExtraSpots,4,spots,RKR,Rocker ST120_G末序补焊点数(50点口径启用)
+TipDress_Enabled,0,bool,Maint,阶段二关闭(0)，阶段三开启(1)
+TipDress_Interval,180,spots,Maint,电极帽修磨触发焊点数
+TipDress_Duration,20.0,s,Maint,单次电极帽修磨耗时

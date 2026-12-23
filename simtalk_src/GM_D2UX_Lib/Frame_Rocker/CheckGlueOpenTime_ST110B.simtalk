@@ -1,0 +1,32 @@
+﻿// =============================================================================
+// CheckGlueOpenTime_ST110B.simtalk
+// 对象路径: .GM_D2UX_Lib.Frame_Rocker.CheckGlueOpenTime_ST110B
+// 功能: Rocker 工件进入 ST110B_G 焊接前校验涂胶开放时间（Open Time）
+// 使用: 挂载到 ST110B_G 工位的 EntranceCtrl（Before Actions）
+// =============================================================================
+
+if @.GlueStartTime < 0
+    return   // 未经过涂胶站（调试模式），跳过校验
+end
+
+var pTbl : object   := root.tbl_Params
+var maxOpen : real  := str_to_num(pTbl["Value", "RKR_Glue_OpenTime_Max"])
+var rule : string   := pTbl["Value", "RKR_Glue_TimeoutRule"]
+var elapsed : real  := EventController.SimTime - @.GlueStartTime
+
+if elapsed > maxOpen
+    @.IsGlueExpired := true
+    print "[ALARM][Rocker] 涂胶超时! 已等待 ", round(elapsed, 1), "s > 上限 ", maxOpen, "s"
+
+    if rule = "Scrap"
+        current.OutputGlueScrap += 1
+        if existsObject("ST_DUMP")
+            @.move(ST_DUMP)     // 超时直接报废丢弃
+        else
+            @.delete
+        end
+    else
+        // Rework 模式：标记超时并继续流转（可在报告中统计返工率）
+        current.OutputGlueScrap += 1
+    end
+end

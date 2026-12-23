@@ -1,0 +1,12 @@
+﻿ObjPath,FilePath,Description
+.GM_D2UX_Lib.Frame_Main.Init_Global,GM_D2UX_Lib/Frame_Main/Init_Global.simtalk,全局初始化与参数CSV加载
+.GM_D2UX_Lib.Frame_Main.Export_KPI_Summary,GM_D2UX_Lib/Frame_Main/Export_KPI_Summary.simtalk,三条线KPI与JPH自动汇总
+.GM_D2UX_Lib.Frame_LineBase.Init_Line,GM_D2UX_Lib/Frame_LineBase/Init_Line.simtalk,产线通用反射读表注入参数
+.GM_D2UX_Lib.Frame_LineBase.Reset_Line,GM_D2UX_Lib/Frame_LineBase/Reset_Line.simtalk,产线通用计数器与状态重置
+.GM_D2UX_Lib.St_WeldBase.OnEntrance,GM_D2UX_Lib/St_WeldBase/OnEntrance.simtalk,工位进站：干涉区互斥申请
+.GM_D2UX_Lib.St_WeldBase.OnExit,GM_D2UX_Lib/St_WeldBase/OnExit.simtalk,工位出站：释放干涉区+电极帽修磨计数
+.GM_D2UX_Lib.St_Turntable_180.TryRotate,GM_D2UX_Lib/St_Turntable_180/TryRotate.simtalk,Pocket 180度转台集中式PLC互锁调度
+.GM_D2UX_Lib.St_SlideTable_2Pos.TryShift,GM_D2UX_Lib/St_SlideTable_2Pos/TryShift.simtalk,Rocker ST110A/B_G双工位滑台互锁调度
+.GM_D2UX_Lib.Frame_Pocket.OnVisionCheck_ST118,GM_D2UX_Lib/Frame_Pocket/OnVisionCheck_ST118.simtalk,Pocket ST118_I视觉检测NG判定与DUMP分流
+.GM_D2UX_Lib.Frame_Rocker.OnSealerExit_ST008,GM_D2UX_Lib/Frame_Rocker/OnSealerExit_ST008.simtalk,Rocker ST008_A涂胶出口打时间戳
+.GM_D2UX_Lib.Frame_Rocker.CheckGlueOpenTime_ST110B,GM_D2UX_Lib/Frame_Rocker/CheckGlueOpenTime_ST110B.simtalk,Rocker ST110B_G涂胶OpenTime超时校验

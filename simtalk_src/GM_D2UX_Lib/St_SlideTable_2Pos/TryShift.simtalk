@@ -1,0 +1,30 @@
+﻿// =============================================================================
+// TryShift.simtalk
+// 对象路径: .GM_D2UX_Lib.St_SlideTable_2Pos.TryShift
+// 功能: Rocker ST110A/B_G 双工位滑台集中式互锁调度
+// 需在 St_SlideTable_2Pos 上配置布尔属性:
+//   isLoadReady (boolean)    - 100R1 已放入涂胶件且人工完成上件2、退出光幕
+//   isWeldEmpty (boolean)    - ST110B_G 110R1 已焊完且 120R1 已抓走成品
+//   isRobotsHome (boolean)   - 100R1 / 110R1 / 120R1 均退回滑台安全区外
+//   isShifting (boolean)     - 防重入锁
+// =============================================================================
+
+if current.isShifting
+    return
+end
+
+if current.isLoadReady and current.isWeldEmpty and current.isRobotsHome
+    current.isShifting := true
+
+    var tShift : real := str_to_num(root.tbl_Params["Value", "RKR_Slide_Shift"])
+    wait tShift   // 滑台进出切换时间（暂定 4.0s）
+
+    var partIn : object := SideA_Load.cont
+    if partIn /= void
+        partIn.move(SideB_Weld)
+    end
+
+    current.isLoadReady := false
+    current.isWeldEmpty := false
+    current.isShifting  := false
+end

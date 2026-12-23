@@ -1,0 +1,34 @@
+﻿// =============================================================================
+// TryRotate.simtalk
+// 对象路径: .GM_D2UX_Lib.St_Turntable_180.TryRotate
+// 功能: Pocket ST110_G 180° 双工位转台集中式 PLC 互锁调度（彻底防止死锁）
+// 调用时机: 外侧人工放件退出光幕时、内侧 110R1/120R1 完成并退回 Home 位时均调用本方法
+// 需在 St_Turntable_180 上配置布尔属性:
+//   isOuterOpDone (boolean)   - 外侧人工上4件完成且光幕复位
+//   isInnerWorkDone (boolean) - 内侧 110R1 焊完且 120R1 已取走成品
+//   isRobotsHome (boolean)    - 110R1 与 120R1 均已退回安全 Home 位
+//   isRotating (boolean)      - 防止重入锁
+// =============================================================================
+
+if current.isRotating
+    return
+end
+
+// 双重安全互锁条件全部满足才允许 180° 旋转
+if current.isOuterOpDone and current.isInnerWorkDone and current.isRobotsHome
+    current.isRotating := true
+
+    var tRot : real := str_to_num(root.tbl_Params["Value", "PKT_Turntable_Rotate"])
+    wait tRot   // 180° 旋转 + 到位信号确认（暂定 4.5s）
+
+    // 交换内外侧工件引用（外侧新件转入 B 侧焊接，内侧空夹具转出至 A 侧供人工上件）
+    var partNew : object := OuterJig.cont
+    if partNew /= void
+        partNew.move(InnerJig)
+    end
+
+    // 复位标志位，开启下一轮并行节拍
+    current.isOuterOpDone   := false
+    current.isInnerWorkDone := false
+    current.isRotating      := false
+end

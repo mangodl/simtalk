@@ -1,0 +1,123 @@
+﻿// =============================================================================
+// Tool_ImportAll.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 放置位置: .GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ImportAll
+// 功能: 读取 simtalk_src/script_map.csv，通过 FileInterface 将外部 IDE 源码
+//       一键写入 ClassLibrary 中的 Method 对象及 Station 的 method 型自定义属性
+// =============================================================================
+
+if modelFile = ""
+    print "[ERROR] 请先保存 .spp 模型文件后再执行同步！"
+    return
+end
+
+var slashPos : integer := strRPos("\\", modelFile)
+if slashPos = 0
+    slashPos := strRPos("/", modelFile)
+end
+var modelDir : string := strCopy(modelFile, 1, slashPos)
+var srcRoot  : string := modelDir + "..\\simtalk_src\\"
+var mapFile  : string := srcRoot + "script_map.csv"
+
+var i, dotPos, okCount, errCount, rowIdx : integer
+var objPath, relPath, fullPath, parentPath, memberName, codeStr, lineStr : string
+var cols : string[]
+var targetMethod, parentObj : object
+var firstLine : boolean
+
+okCount  := 0
+errCount := 0
+
+// 1. 通过 FileInterface 按逗号解析最新 script_map.csv
+fi_Sync.fileName := mapFile
+if fi_Sync.getAttrNo("encoding") > 0
+    fi_Sync.encoding := "UTF-8"
+end
+if not fi_Sync.open
+    print "[ERROR] 找不到或无法打开映射表: ", mapFile
+    return
+end
+
+tbl_ScriptMap.delete
+rowIdx := 0
+while not fi_Sync.eof
+    lineStr := fi_Sync.readLn
+    if lineStr = ""
+        continue
+    end
+    cols := splitString(lineStr, ",")
+    if cols.Dim >= 2 and pos("ObjPath", cols[1]) = 0
+        rowIdx += 1
+        tbl_ScriptMap[1, rowIdx] := cols[1]
+        tbl_ScriptMap[2, rowIdx] := cols[2]
+        if cols.Dim >= 3
+            tbl_ScriptMap[3, rowIdx] := cols[3]
+        end
+    end
+end
+fi_Sync.close
+
+// 2. 逐行读取 .simtalk 文件并安全注入 .program（全部使用全局 existsObject 防抛错）
+for i := 1 to tbl_ScriptMap.YDim
+    objPath := tbl_ScriptMap[1, i]
+    relPath := tbl_ScriptMap[2, i]
+
+    if objPath = ""
+        continue
+    end
+
+    fullPath := srcRoot + relPath
+    fi_Sync.fileName := fullPath
+    if fi_Sync.getAttrNo("encoding") > 0
+        fi_Sync.encoding := "UTF-8"
+    end
+    if not fi_Sync.open
+        print "[WARN] 源码文件不存在或无法打开，已跳过: ", fullPath
+        errCount += 1
+        continue
+    end
+
+    codeStr   := ""
+    firstLine := true
+    while not fi_Sync.eof
+        if not firstLine
+            codeStr += strChr(10)
+        end
+        codeStr += fi_Sync.readLn
+        firstLine := false
+    end
+    fi_Sync.close
+
+    // 情况 A: Frame 内的标准 Method 子对象
+    if existsObject(objPath)
+        targetMethod := str_to_obj(objPath)
+        targetMethod.program := codeStr
+        print "[OK][Method] Imported -> ", objPath
+        okCount += 1
+        continue
+    end
+
+    // 情况 B: Station 等对象上的 method 类型自定义属性（如 St_WeldBase.OnEntrance）
+    dotPos := strRPos(".", objPath)
+    if dotPos > 1
+        parentPath := strCopy(objPath, 1, dotPos - 1)
+        memberName := strCopy(objPath, dotPos + 1, strlen(objPath) - dotPos)
+        if existsObject(parentPath)
+            parentObj := str_to_obj(parentPath)
+            if parentObj.getAttrNo(memberName) > 0
+                v_TmpCode := codeStr
+                var tmpVarObj : object := &v_TmpCode
+                execute(objPath + ".program := " + to_str(tmpVarObj))
+                print "[OK][UDA-Method] Imported -> ", objPath
+                okCount += 1
+                continue
+            end
+        end
+    end
+
+    print "[ERROR] 模型 ClassLibrary 中未找到目标 Method 或属性: ", objPath
+    errCount += 1
+next
+
+print "========================================================"
+print "SimTalk 同步完成 | 成功: ", okCount, " | 失败/跳过: ", errCount
+print "========================================================"

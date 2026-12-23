@@ -1,0 +1,75 @@
+﻿// =============================================================================
+// Tool_ExportAll.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 放置位置: .GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ExportAll
+// 功能: 将模型 ClassLibrary 中 Method / method 型自定义属性的源码反向导出到本地备份
+// =============================================================================
+
+if modelFile = ""
+    print "[ERROR] 请先保存 .spp 模型文件后再执行导出！"
+    return
+end
+
+var slashPos : integer := strRPos("\\", modelFile)
+if slashPos = 0
+    slashPos := strRPos("/", modelFile)
+end
+var modelDir : string := strCopy(modelFile, 1, slashPos)
+var srcRoot  : string := modelDir + "..\\simtalk_src\\"
+
+var i, dotPos, okCount : integer
+var objPath, relPath, fullPath, parentPath, memberName, codeStr : string
+var targetMethod, parentObj : object
+
+okCount := 0
+
+for i := 1 to tbl_ScriptMap.YDim
+    objPath := tbl_ScriptMap[1, i]
+    relPath := tbl_ScriptMap[2, i]
+
+    if objPath = "ObjPath" or objPath = ""
+        continue
+    end
+
+    codeStr := ""
+    if existsObject(objPath)
+        targetMethod := str_to_obj(objPath)
+        codeStr := targetMethod.program
+    else
+        dotPos := strRPos(".", objPath)
+        if dotPos > 1
+            parentPath := strCopy(objPath, 1, dotPos - 1)
+            memberName := strCopy(objPath, dotPos + 1, strlen(objPath) - dotPos)
+            if existsObject(parentPath)
+                parentObj := str_to_obj(parentPath)
+                if parentObj.getAttrNo(memberName) > 0
+                    var tmpVarObj : object := &v_TmpCode
+                    execute(to_str(tmpVarObj) + " := " + objPath + ".program")
+                    codeStr := v_TmpCode
+                else
+                    print "[WARN] 未找到属性，跳过导出: ", objPath
+                    continue
+                end
+            else
+                print "[WARN] 未找到父对象，跳过导出: ", parentPath
+                continue
+            end
+        end
+    end
+
+    fullPath := srcRoot + relPath
+    fi_Sync.fileName := fullPath
+    fi_Sync.remove
+    if fi_Sync.getAttrNo("encoding") > 0
+        fi_Sync.encoding := "UTF-8"
+    end
+    if fi_Sync.open
+        fi_Sync.writeLine(codeStr)
+        fi_Sync.close
+        print "[EXPORT] ", objPath, " -> ", relPath
+        okCount += 1
+    else
+        print "[ERROR] 无法写入文件: ", fullPath
+    end
+next
+
+print "=== 反向导出完成，共导出 ", okCount, " 个方法 ==="
