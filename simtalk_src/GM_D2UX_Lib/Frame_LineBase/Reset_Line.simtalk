@@ -44,8 +44,11 @@ for i := 1 to current.NumNodes
     if obj.getAttrNo("TipDressTotalTime") > 0
         obj.TipDressTotalTime := 0.0
     end
-    // 复位异常残留的 Paused 状态
+    // 复位异常残留的 Paused 与入口互锁状态
     if obj.hasAttribute("Paused")
         obj.Paused := false
+    end
+    if obj.hasAttribute("EntranceLocked")
+        obj.EntranceLocked := false
     end
 next

@@ -83,13 +83,24 @@ for i := 1 to current.NumNodes
     if icn = "nwworkerpool" or icn = "workerpool"
         if strLpos("TM", obj.Name) /= 1
             if current.getAttrNo("WorkerCount") > 0 and current.WorkerCount > 0
-                if obj.CreationTable.YDim >= 1
-                    obj.CreationTable[2, 1] := current.WorkerCount
+                if obj.hasAttribute("getCreationTable") and obj.hasAttribute("setCreationTable")
+                    var ctLine : table
+                    ctLine.create
+                    obj.getCreationTable(ctLine)
+                    if ctLine.YDim >= 1
+                        ctLine[2, 1] := current.WorkerCount
+                        obj.setCreationTable(ctLine)
+                    end
                 end
             end
         end
     end
 next
+
+// 2.4 调用子产线专属配置钩子（如 Pocket 双口径与固定枪节拍注入）
+if existsObject(current.path + ".Init_Pocket")
+    current.Init_Pocket
+end
 
 // 3. 初始化本线 Magna 风格统计表表头
 if existsObject(current.path + ".Refresh_Charts")

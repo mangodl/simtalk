@@ -13,6 +13,12 @@
 .GM_D2UX_Lib.Stations_Weld.St_WeldBase.OnExit,GM_D2UX_Lib/St_WeldBase/OnExit.simtalk,工位出站：释放干涉区+双层修磨/换帽与Zone计数
 .GM_D2UX_Lib.Stations_Weld.St_Turntable_180.TryRotate,GM_D2UX_Lib/St_Turntable_180/TryRotate.simtalk,Pocket 180度转台集中式PLC互锁调度
 .GM_D2UX_Lib.Stations_Weld.St_SlideTable_2Pos.TryShift,GM_D2UX_Lib/St_SlideTable_2Pos/TryShift.simtalk,Rocker ST110A/B_G双工位滑台互锁调度
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.Init_Pocket,GM_D2UX_Lib/Frame_Pocket/Init_Pocket.simtalk,Pocket产线双口径(21点/20点)与固定枪节拍专属注入
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnEnter_ST110_Turn,GM_D2UX_Lib/Frame_Pocket/OnEnter_ST110_Turn.simtalk,Pocket ST110_G 180度转台入口锁定(内侧B区占用互锁)
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnEnter_Rob120,GM_D2UX_Lib/Frame_Pocket/OnEnter_Rob120.simtalk,Pocket Rob_120R1 串行5工序单件独占入口锁
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnExit_Rob120,GM_D2UX_Lib/Frame_Pocket/OnExit_Rob120.simtalk,Pocket Rob_120R1 抓出离开转台后释放ST110_G_Turn互锁
 .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnVisionCheck_ST118,GM_D2UX_Lib/Frame_Pocket/OnVisionCheck_ST118.simtalk,Pocket ST118_I视觉检测NG判定与DUMP分流
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnExit_ST119,GM_D2UX_Lib/Frame_Pocket/OnExit_ST119.simtalk,Pocket ST119_T打标后放件至ST120_U并释放Rob_120R1锁
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnExit_ST120,GM_D2UX_Lib/Frame_Pocket/OnExit_ST120.simtalk,Pocket ST120_U下料计产OutputOK并实时刷新左侧HMI看板
 .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnSealerExit_ST008,GM_D2UX_Lib/Frame_Rocker/OnSealerExit_ST008.simtalk,Rocker ST008_A涂胶出口打时间戳
 .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.CheckGlueOpenTime_ST110B,GM_D2UX_Lib/Frame_Rocker/CheckGlueOpenTime_ST110B.simtalk,Rocker ST110B_G涂胶OpenTime超时校验

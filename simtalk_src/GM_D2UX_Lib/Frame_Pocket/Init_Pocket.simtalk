@@ -1,0 +1,167 @@
+// =============================================================================
+// Init_Pocket.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.Init_Pocket
+// 功能: Pocket 产线专属参数注入与双口径切换：
+//       - 读取 cfg_PKT_Spots (21=流程图13+8点 / 20=布局图15+5点)
+//       - 精确区分机器人抓枪 (2.8s/点) 与 ST115_R 固定焊枪 (2.4s/点)
+//       - 注入转台、螺柱焊、视觉检测、打标与人工上/下料节拍，保证零故障基准与静态测算一致
+//       - 复位 ST110_G_Turn 与 Rob_120R1 入口互锁，并同步操作员池 TM1 人数
+// =============================================================================
+
+var pTbl : object := root.tbl_Params
+
+var cfgSpots   : integer := 21
+var tSpotRob   : real := 2.8
+var tSpotPed   : real := 2.4
+var tClamp     : real := 2.5
+var tMoveShort : real := 2.5
+var tLoad      : real := 20.0
+var tUnload    : real := 6.0
+var tTurn      : real := 4.5
+var sJig1      : integer := 3
+var sJig2      : integer := 10
+var sST115     : integer := 8
+var tStud      : real := 5.0
+var tVision    : real := 3.5
+var tMarker    : real := 4.5
+var nWorkers   : integer := 1
+
+if pTbl /= void
+    if pTbl.find({0, 1}..{0, *}, "cfg_PKT_Spots")
+        cfgSpots := str_to_num(pTbl["Value", "cfg_PKT_Spots"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "t_spot_robot")
+        tSpotRob := str_to_num(pTbl["Value", "t_spot_robot"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "t_spot_pedestal")
+        tSpotPed := str_to_num(pTbl["Value", "t_spot_pedestal"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "t_clamp")
+        tClamp := str_to_num(pTbl["Value", "t_clamp"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "t_move_short")
+        tMoveShort := str_to_num(pTbl["Value", "t_move_short"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_OP_Load")
+        tLoad := str_to_num(pTbl["Value", "PKT_OP_Load"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_OP_Unload")
+        tUnload := str_to_num(pTbl["Value", "PKT_OP_Unload"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_Turntable_Rotate")
+        tTurn := str_to_num(pTbl["Value", "PKT_Turntable_Rotate"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_ST110_Jig1_Spots")
+        sJig1 := str_to_num(pTbl["Value", "PKT_ST110_Jig1_Spots"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_ST117_Stud")
+        tStud := str_to_num(pTbl["Value", "PKT_ST117_Stud"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_ST118_Vision")
+        tVision := str_to_num(pTbl["Value", "PKT_ST118_Vision"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_ST119_Marker")
+        tMarker := str_to_num(pTbl["Value", "PKT_ST119_Marker"])
+    end
+    if pTbl.find({0, 1}..{0, *}, "PKT_Workers")
+        nWorkers := str_to_num(pTbl["Value", "PKT_Workers"])
+    end
+
+    if cfgSpots = 20
+        current.LineMode := "20_Layout"
+        if pTbl.find({0, 1}..{0, *}, "PKT_ST110_Jig2_Spots_20")
+            sJig2 := str_to_num(pTbl["Value", "PKT_ST110_Jig2_Spots_20"])
+        else
+            sJig2 := 12
+        end
+        if pTbl.find({0, 1}..{0, *}, "PKT_ST115_Spots_20")
+            sST115 := str_to_num(pTbl["Value", "PKT_ST115_Spots_20"])
+        else
+            sST115 := 5
+        end
+    else
+        current.LineMode := "21_Flowchart"
+        if pTbl.find({0, 1}..{0, *}, "PKT_ST110_Jig2_Spots_21")
+            sJig2 := str_to_num(pTbl["Value", "PKT_ST110_Jig2_Spots_21"])
+        else
+            sJig2 := 10
+        end
+        if pTbl.find({0, 1}..{0, *}, "PKT_ST115_Spots_21")
+            sST115 := str_to_num(pTbl["Value", "PKT_ST115_Spots_21"])
+        else
+            sST115 := 8
+        end
+    end
+end
+
+current.WorkerCount := nWorkers
+
+// 1. ST110_G 180° 双工位转台区 (外侧人工上料 + 旋转夹紧 + 内侧夹具1/2焊接)
+if existsObject(current.path + ".ST110_G_Load")
+    ST110_G_Load.ProcTime := tLoad
+end
+if existsObject(current.path + ".ST110_G_Turn")
+    // 180° 旋转 (4.5s) + 内侧定位夹紧 (2.5s) = 7.0s
+    ST110_G_Turn.ProcTime := tTurn + tClamp
+    ST110_G_Turn.EntranceLocked := false
+end
+if existsObject(current.path + ".ST110_Jig1")
+    ST110_Jig1.SpotCount := sJig1
+    ST110_Jig1.ClampTime := tClamp
+    ST110_Jig1.ProcTime  := sJig1 * tSpotRob + tClamp
+end
+if existsObject(current.path + ".Rob_110R1")
+    // 夹具1 -> 夹具2 内部抓放定位 (Pick 4.5 + Move 2.0 + Place 4.5 = 11.0s)
+    if Rob_110R1.hasAttribute("ProcTime")
+        Rob_110R1.ProcTime := 11.0
+    end
+end
+if existsObject(current.path + ".ST110_Jig2")
+    ST110_Jig2.SpotCount := sJig2
+    ST110_Jig2.ClampTime := tClamp
+    // 夹具2焊接 + 抓手打开确认 (0.5s): 10点=31.0s / 12点=36.6s
+    ST110_Jig2.ProcTime  := sJig2 * tSpotRob + tClamp + 0.5
+end
+
+// 2. 120R1 串行 5 工序区 (抓出 -> 固定枪 -> 螺柱焊 -> 视觉检测 -> 打标 -> 下料)
+if existsObject(current.path + ".Rob_120R1")
+    if Rob_120R1.hasAttribute("ProcTime")
+        Rob_120R1.ProcTime := 6.0
+    end
+    Rob_120R1.EntranceLocked := false
+end
+if existsObject(current.path + ".ST115_R")
+    ST115_R.SpotCount := sST115
+    ST115_R.ClampTime := 3.0
+    // 固定焊枪按 2.4s/点 + 到位姿态调整 3.0s: 8点=22.2s / 5点=15.0s
+    ST115_R.ProcTime  := sST115 * tSpotPed + 3.0
+end
+if existsObject(current.path + ".ST117_D")
+    ST117_D.ProcTime := tStud + tMoveShort
+end
+if existsObject(current.path + ".ST118_I")
+    ST118_I.ProcTime := tVision + tMoveShort
+end
+if existsObject(current.path + ".ST119_T")
+    ST119_T.ProcTime := tMarker + tMoveShort
+end
+if existsObject(current.path + ".ST120_U")
+    ST120_U.ProcTime := tUnload
+end
+
+// 3. 同步操作员池 TM1 人数
+if existsObject(current.path + ".TM1")
+    if TM1.hasAttribute("getCreationTable") and TM1.hasAttribute("setCreationTable")
+        var ct : table
+        ct.create
+        TM1.getCreationTable(ct)
+        if ct.YDim >= 1
+            ct[2, 1] := max(1, nWorkers)
+            TM1.setCreationTable(ct)
+        end
+    end
+end
+
+print "[Init_Pocket] Pocket 产线配置完成 | 模式: ", current.LineMode,
+      " | Jig1=", sJig1, "点, Jig2=", sJig2, "点, ST115_R=", sST115,
+      "点 | 操作员 TM1=", nWorkers, "人"
