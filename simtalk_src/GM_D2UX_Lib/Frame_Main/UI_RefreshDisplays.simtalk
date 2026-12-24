@@ -63,22 +63,51 @@ if existsObject(to_str(current) + ".v_TxtZone2Cap")
     v_TxtZone2Cap := "Zone 2 Cap Changes:  " + to_str(current.v_Zone2_CapChanges)
 end
 
-// 3. 同步复选框视觉勾选状态
+// 3. 同步复选框视觉勾选状态（带防重入锁 + 差量写入，避免 .Value 赋值回流触发 Callback）
+if current.getAttrNo("v_UIUpdating") <= 0
+    current.createAttr("v_UIUpdating", "boolean")
+end
+current.v_UIUpdating := true
+
+var curRunMode : string := "Continuous"
+if current.getAttrNo("v_RunMode") > 0
+    curRunMode := current.v_RunMode
+end
+var wantVal : boolean
+
 if existsObject(to_str(current) + ".chk_Run1Shift")
-    chk_Run1Shift.Value     := (current.v_RunMode = "1_Shift")
+    wantVal := (curRunMode = "1_Shift")
+    if chk_Run1Shift.Value /= wantVal
+        chk_Run1Shift.Value := wantVal
+    end
 end
 if existsObject(to_str(current) + ".chk_Run1Day")
-    chk_Run1Day.Value       := (current.v_RunMode = "1_Day")
+    wantVal := (curRunMode = "1_Day")
+    if chk_Run1Day.Value /= wantVal
+        chk_Run1Day.Value := wantVal
+    end
 end
 if existsObject(to_str(current) + ".chk_Run3Days")
-    chk_Run3Days.Value      := (current.v_RunMode = "3_Days")
+    wantVal := (curRunMode = "3_Days")
+    if chk_Run3Days.Value /= wantVal
+        chk_Run3Days.Value := wantVal
+    end
 end
 if existsObject(to_str(current) + ".chk_RunContinuous")
-    chk_RunContinuous.Value := (current.v_RunMode = "Continuous")
+    wantVal := (curRunMode = "Continuous")
+    if chk_RunContinuous.Value /= wantVal
+        chk_RunContinuous.Value := wantVal
+    end
 end
-if existsObject(to_str(current) + ".chk_TipDressCapChange")
-    chk_TipDressCapChange.Value := current.v_TipDressActive
+if existsObject(to_str(current) + ".chk_TipDressCapChange") and current.getAttrNo("v_TipDressActive") > 0
+    if chk_TipDressCapChange.Value /= current.v_TipDressActive
+        chk_TipDressCapChange.Value := current.v_TipDressActive
+    end
 end
-if existsObject(to_str(current) + ".chk_FailureActive")
-    chk_FailureActive.Value     := current.v_FailureActive
+if existsObject(to_str(current) + ".chk_FailureActive") and current.getAttrNo("v_FailureActive") > 0
+    if chk_FailureActive.Value /= current.v_FailureActive
+        chk_FailureActive.Value := current.v_FailureActive
+    end
 end
+
+current.v_UIUpdating := false

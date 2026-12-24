@@ -10,7 +10,41 @@ if ? = void
     return
 end
 
+// 1. 同步防重入保护：UI_RefreshDisplays 批量刷新复选框 .Value 期间，忽略回流触发
+if current.getAttrNo("v_UIUpdating") > 0
+    if current.v_UIUpdating
+        return
+    end
+end
+
 var ctrlName : string := ?.Name
+
+// 2. 互斥单选复选框组防回弹保护（兼容同步与异步 Callback 触发）：
+//    在 Plant Simulation 中，代码执行 chk_xxx.Value := false 也会触发该复选框的 Callback。
+//    若触发时 ?.Value 为 false 且该项并非当前 v_RunMode，说明是切换到其他选项时被取消勾选产生的回流回调，直接忽略；
+//    若该项正是当前 v_RunMode，则说明用户点击了当前唯一选中项，交由 HMI_Dispatch 恢复保持勾选。
+if ctrlName = "chk_Run1Shift" or ctrlName = "chk_Run1Day" or ctrlName = "chk_Run3Days" or ctrlName = "chk_RunContinuous"
+    if ?.hasAttribute("Value")
+        if not ?.Value
+            var curMode : string := ""
+            if current.getAttrNo("v_RunMode") > 0
+                curMode := current.v_RunMode
+            end
+            var expectedMode : string := "Continuous"
+            if ctrlName = "chk_Run1Shift"
+                expectedMode := "1_Shift"
+            elseif ctrlName = "chk_Run1Day"
+                expectedMode := "1_Day"
+            elseif ctrlName = "chk_Run3Days"
+                expectedMode := "3_Days"
+            end
+            if curMode /= expectedMode
+                return
+            end
+        end
+    end
+end
+
 if existsObject(to_str(current) + ".HMI_Dispatch")
     current.HMI_Dispatch(ctrlName)
 end

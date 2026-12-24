@@ -598,6 +598,9 @@ end
 if fMain.getAttrNo("v_HMIInitialized") <= 0
     fMain.createAttr("v_HMIInitialized", "boolean")
 end
+if fMain.getAttrNo("v_UIUpdating") <= 0
+    fMain.createAttr("v_UIUpdating", "boolean")
+end
 if fMain.getAttrNo("v_RunMode") <= 0
     fMain.createAttr("v_RunMode", "string")
 end
@@ -629,6 +632,7 @@ if fMain.getAttrNo("v_Zone2_CapChanges") <= 0
     fMain.createAttr("v_Zone2_CapChanges", "integer")
 end
 fMain.v_HMIInitialized := false
+fMain.v_UIUpdating := false
 fMain.v_RunMode := "Continuous"
 fMain.v_TipDressActive := false
 fMain.v_FailureActive := false
@@ -882,6 +886,7 @@ if clsCheckbox /= void
     var chkX      : integer[] := [65,  65,  65,  65,  210, 210]
     var chkY      : integer[] := [515, 543, 571, 599, 515, 543]
 
+    fMain.v_UIUpdating := true
     for i := 1 to chkNames.Dim
         if existsObject(fmPath + "." + chkNames[i])
             tmpObj := str_to_obj(fmPath + "." + chkNames[i])
@@ -911,6 +916,7 @@ if clsCheckbox /= void
             tmpObj.Action := "HMI_OnAction"
         end
     next
+    fMain.v_UIUpdating := false
 end
 
 // 5.4 Display 实时显示组

@@ -110,6 +110,9 @@ else
 end
 
 // 3. 复位全局实时 KPI 与 Zone 1 / Zone 2 维护计数器
+if current.getAttrNo("v_UIUpdating") > 0
+    current.v_UIUpdating := false
+end
 if current.getAttrNo("v_LiveJPH") > 0
     current.v_LiveJPH := 0.0
 end
