@@ -1,0 +1,61 @@
+﻿// =============================================================================
+// Anim_ST110_Turn.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.Anim_ST110_Turn
+// 功能: 异步驱动 Rocker ST110_G_Turn 7 帧 (0°->180°, 每 30° 一帧) 2D 转台旋转动画。
+//       纯视觉刷新，完全不阻塞工件流转，零节拍误差；若尚未导入多帧图标则静默跳过。
+// =============================================================================
+
+if not existsObject(to_str(current) + ".ST110_G_Turn")
+    return
+end
+
+var oTurn : object := current.ST110_G_Turn
+var maxIcon : integer := 0
+var k : integer
+for k := 1 to 20
+    if oTurn.existsIcon(k)
+        maxIcon := k
+    else
+        exitloop
+    end
+next
+
+if maxIcon < 6
+    return
+end
+
+var step : integer := 1
+if oTurn.getAttrNo("AnimStep") > 0
+    step := oTurn.AnimStep + 1
+    oTurn.AnimStep := step
+end
+
+if maxIcon >= 7
+    var curSave : integer := oTurn.CurrIconNo
+    oTurn.CurrIconNo := 2
+    var nm2 : string := strToLower(oTurn.CurrIcon)
+    oTurn.CurrIconNo := curSave
+
+    if maxIcon >= 8 and (nm2 = "failed" or nm2 = "waiting" or nm2 = "paused" or nm2 = "故障")
+        oTurn.CurrIconNo := min(maxIcon, (maxIcon - 6) + step)
+    else
+        oTurn.CurrIconNo := min(maxIcon, (maxIcon - 6) + step)
+    end
+else
+    if step >= 6
+        oTurn.CurrIconNo := 1
+    else
+        oTurn.CurrIconNo := 1 + step
+    end
+end
+
+if step < 6
+    var tTurn : real := 4.5
+    var pTbl : object := root.tbl_Params
+    if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Turntable_Rotate") > 0)
+        tTurn := str_to_num(pTbl["Value", "RKR_Turntable_Rotate"])
+    end
+    var dt : real := max(0.05, tTurn / 6.0)
+    var mAnim : object := str_to_obj(to_str(current) + ".Anim_ST110_Turn")
+    mAnim.methcall(dt)
+end

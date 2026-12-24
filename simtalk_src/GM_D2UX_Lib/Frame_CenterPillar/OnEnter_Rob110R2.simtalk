@@ -1,0 +1,10 @@
+﻿// =============================================================================
+// OnEnter_Rob110R2.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.OnEnter_Rob110R2
+// 功能: 搬运机器人 110R2L / 110R2R 单件独占入口锁：
+//       110R2 抓起工件前往固定焊枪 ST115_R 补焊并放件至中转台 ST120_P 期间锁定自身入口，
+//       待放件完成并空载返回 Home 位 (t_place + t_move_mid = 8.0s) 后异步解锁。
+// 挂载位置: Rob_110R2L.EntranceCtrl / Rob_110R2R.EntranceCtrl
+// =============================================================================
+
+?.EntranceLocked := true

@@ -1,0 +1,10 @@
+﻿// =============================================================================
+// Unlock_Rob110R2_L.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.Unlock_Rob110R2_L
+// 功能: 左侧 110R2L 完成 ST120_P_L 放件并空载返回 Home 位后，由 OnEnter_ST120 异步
+//       调度解锁 Rob_110R2L 入口，允许 110R2L 抓取 ST110_G_L 的下一件。
+// =============================================================================
+
+if existsObject(to_str(current) + ".Rob_110R2L")
+    current.Rob_110R2L.EntranceLocked := false
+end

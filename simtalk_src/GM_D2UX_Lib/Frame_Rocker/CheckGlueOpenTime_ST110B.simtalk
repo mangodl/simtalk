@@ -1,18 +1,17 @@
 ﻿// =============================================================================
 // CheckGlueOpenTime_ST110B.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.CheckGlueOpenTime_ST110B
-// 功能: 滑台移入 ST110B_G 焊接前校验结构胶开放时间（Open Time）：
+// 功能: 180° 转台将工件转入 ST110B_G 焊接前校验结构胶开放时间（Open Time）：
 //       - 未超时: 放行进入 ST110B_G 由 110R1 焊接 17 点
 //       - 超时 + Scrap 规则: 累加 OutputGlueScrap，分流至 ST_DUMP 废品斗，
-//         并触发滑台空载退回解锁 (Unlock_ST110_Slide)，彻底防止死锁
+//         并立即释放转台入口锁，彻底防止死锁
 //       - 超时 + Rework 规则: 标记 IsGlueExpired 并累加统计，继续放行流转
-// 挂载位置: ST110_Slide.ExitCtrl
+// 挂载位置: ST110_G_Turn.ExitCtrl
 // =============================================================================
 
 var pTbl    : object := root.tbl_Params
 var maxOpen : real   := 1800.0
 var rule    : string := "Scrap"
-var tSlide  : real   := 4.0
 
 if pTbl /= void
     if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Glue_OpenTime_Max") > 0)
@@ -20,9 +19,6 @@ if pTbl /= void
     end
     if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Glue_TimeoutRule") > 0)
         rule := pTbl["Value", "RKR_Glue_TimeoutRule"]
-    end
-    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Slide_Shift") > 0)
-        tSlide := str_to_num(pTbl["Value", "RKR_Slide_Shift"])
     end
 end
 
@@ -45,13 +41,8 @@ if @.GlueStartTime >= 0 and maxOpen > 0
             else
                 @.delete
             end
-            // 废品分流后滑台空载退回并解锁，避免滑台死锁
-            if existsObject(to_str(current) + ".Unlock_ST110_Slide")
-                var mUnlock : object := str_to_obj(to_str(current) + ".Unlock_ST110_Slide")
-                mUnlock.methcall(tSlide)
-            else
-                ?.EntranceLocked := false
-            end
+            // 废品分流后内侧夹具已空，立即释放转台入口锁，允许外侧下一件旋转进入
+            ?.EntranceLocked := false
             return
         end
     end

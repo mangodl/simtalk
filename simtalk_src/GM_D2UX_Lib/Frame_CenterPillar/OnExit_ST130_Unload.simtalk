@@ -1,0 +1,25 @@
+﻿// =============================================================================
+// OnExit_ST130_Unload.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.OnExit_ST130_Unload
+// 功能: 下料操作员 TM5 在 ST130_U_L / ST130_U_R 完成取件、检验、贴标、装箱后放行至
+//       成品料架 Rack_FG_CP_L/R，分别累加分侧产出 OutputOK_L/R 与总产出 OutputOK，
+//       并实时刷新左侧 Magna HMI 看板。
+// 挂载位置: ST130_U_L.ExitCtrl / ST130_U_R.ExitCtrl
+// =============================================================================
+
+@.move
+current.OutputOK += 1
+
+if ?.Name = "ST130_U_L"
+    if current.getAttrNo("OutputOK_L") > 0
+        current.OutputOK_L += 1
+    end
+else
+    if current.getAttrNo("OutputOK_R") > 0
+        current.OutputOK_R += 1
+    end
+end
+
+if existsObject(to_str(root) + ".UI_RefreshDisplays")
+    root.UI_RefreshDisplays
+end

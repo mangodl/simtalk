@@ -1,0 +1,25 @@
+﻿// =============================================================================
+// OnExit_Rob120R1.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.OnExit_Rob120R1
+// 功能: 120R1L / 120R1R 将中转台 ST120_P 焊完的总成抓放到对应侧下料台 ST130_U 后，
+//       释放该侧中转台入口互锁 (Rob_120R2L / Rob_120R2R)，允许 110R2 放入下一件。
+// 挂载位置: Rob_120R1L.ExitCtrl / Rob_120R1R.ExitCtrl
+// =============================================================================
+
+if ?.Name = "Rob_120R1L"
+    if existsObject(to_str(current) + ".ST130_U_L")
+        waituntil current.ST130_U_L.Empty prio 1
+    end
+    @.move
+    if existsObject(to_str(current) + ".Rob_120R2L")
+        current.Rob_120R2L.EntranceLocked := false
+    end
+else
+    if existsObject(to_str(current) + ".ST130_U_R")
+        waituntil current.ST130_U_R.Empty prio 1
+    end
+    @.move
+    if existsObject(to_str(current) + ".Rob_120R2R")
+        current.Rob_120R2R.EntranceLocked := false
+    end
+end

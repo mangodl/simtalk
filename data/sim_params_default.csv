@@ -48,7 +48,8 @@ RKR_ST100_Spots,12,spots,RKR,Rocker ST100_G 100R1焊点数
 RKR_ST008_SealerTime,7.8,s,RKR,Rocker ST008_A涂胶总耗时(267mm 2道)
 RKR_Glue_OpenTime_Max,1800,s,RKR,Rocker结构胶OpenTime上限(暂定30min=1800s，待客户确认)
 RKR_Glue_TimeoutRule,Scrap,rule,RKR,涂胶超时规则: Scrap(报废) 或 Rework(返工)
-RKR_Slide_Shift,4.0,s,RKR,Rocker ST110A/B_G双工位滑台单次切换时间
+RKR_Turntable_Rotate,4.5,s,RKR,Rocker ST110A/B_G 180度双工位转台单次旋转时间
+RKR_Slide_Shift,4.0,s,RKR,Rocker ST120_G末序滑台(x01 Slide)单次切换时间
 RKR_ST110B_Spots,17,spots,RKR,Rocker ST110B_G 110R1焊点数
 RKR_ST115_Spots,17,spots,RKR,Rocker ST115_R固定枪焊点数
 RKR_ST120_ExtraSpots,4,spots,RKR,Rocker ST120_G末序补焊点数(50点口径启用)

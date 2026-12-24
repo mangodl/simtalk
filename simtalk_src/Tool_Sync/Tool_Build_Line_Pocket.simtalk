@@ -75,6 +75,12 @@ var clsWorkerPool, clsBroker, clsWorkplace, clsFootPath : object
 var clsMethod, clsComment : object
 
 var lib : object := str_to_obj(".GM_D2UX_Lib")
+var dirSt : object
+if existsObject(".GM_D2UX_Lib.Stations_Weld")
+    dirSt := str_to_obj(".GM_D2UX_Lib.Stations_Weld")
+else
+    dirSt := lib
+end
 var folderIcn : string := lib.InternalClassName
 var i, j : integer
 var n1, n2 : object
@@ -124,6 +130,20 @@ if clsSource = void or clsDrain = void or clsStation = void or clsConnector = vo
     return
 end
 
+// 确保公共 2D 旋转转台类 St_Turntable_Anim 就绪（Pocket 与 Rocker 共享，只导一次 7 帧图标即可）
+var clsStTurnAnim : object
+if existsObject(pSt + ".St_Turntable_Anim")
+    clsStTurnAnim := str_to_obj(pSt + ".St_Turntable_Anim")
+elseif existsObject(".GM_D2UX_Lib.St_Turntable_Anim")
+    clsStTurnAnim := str_to_obj(".GM_D2UX_Lib.St_Turntable_Anim")
+else
+    clsStTurnAnim := clsStation.derive(dirSt, "St_Turntable_Anim")
+end
+if clsStTurnAnim.getAttrNo("AnimStep") <= 0
+    clsStTurnAnim.createAttr("AnimStep", "integer")
+end
+clsStTurnAnim.AnimStep := 0
+
 print "=== 开始搭建 Pocket 产线工位拓扑与 2D 布局 -> ", pPkt, " ==="
 
 if fPkt.hasAttribute("ShowGrid")
@@ -155,8 +175,8 @@ for i := 1 to baseObjs.Dim
     end
 next
 
-var pktMeths : string[]  := ["Init_Pocket", "OnEnter_ST110_Turn", "OnEnter_Rob120", "OnExit_Rob120", "OnVisionCheck_ST118", "OnExit_ST119", "OnExit_ST120"]
-var pktMethY : integer[] := [60, 120, 180, 240, 300, 360, 420]
+var pktMeths : string[]  := ["Init_Pocket", "OnEnter_ST110_Turn", "Anim_ST110_Turn", "OnEnter_Rob120", "OnExit_Rob120", "OnVisionCheck_ST118", "OnExit_ST119", "OnExit_ST120"]
+var pktMethY : integer[] := [50, 100, 150, 200, 250, 300, 350, 400]
 for i := 1 to pktMeths.Dim
     if existsObject(pPkt + "." + pktMeths[i])
         tmpObj := str_to_obj(pPkt + "." + pktMeths[i])
@@ -218,8 +238,14 @@ oStLoad.ProcTime := 20.0
 var oStTurn : object
 if existsObject(pPkt + ".ST110_G_Turn")
     oStTurn := str_to_obj(pPkt + ".ST110_G_Turn")
+    // 若旧对象仍是普通 Station，则重建为 St_Turntable_Anim 以继承 7 帧旋转动画图标
+    if oStTurn.origin /= clsStTurnAnim
+        oStTurn.deleteObject
+        oStTurn := clsStTurnAnim.createObject(fPkt, 290, 400)
+        oStTurn.Name := "ST110_G_Turn"
+    end
 else
-    oStTurn := clsStation.createObject(fPkt, 290, 400)
+    oStTurn := clsStTurnAnim.createObject(fPkt, 290, 400)
     oStTurn.Name := "ST110_G_Turn"
 end
 oStTurn.XPos           := 290
@@ -227,6 +253,9 @@ oStTurn.YPos           := 400
 oStTurn.ProcTime       := 7.0
 oStTurn.EntranceCtrl   := "OnEnter_ST110_Turn"
 oStTurn.EntranceLocked := false
+if oStTurn.getAttrNo("AnimStep") > 0
+    oStTurn.AnimStep := 0
+end
 
 var oJig1 : object
 if existsObject(pPkt + ".ST110_Jig1")
@@ -616,5 +645,6 @@ end
 
 print "========================================================"
 print "GM D2UX Pocket 产线工位拓扑 + 2D 布局落位全部完成！"
+print "转台动画提示: 打开类库 .GM_D2UX_Lib.Stations_Weld.St_Turntable_Anim 图标编辑器，依次导入 data/icons/turntable/turn_000.png ~ turn_180.png (共7帧)，Pocket 与 Rocker 转台即可同步转动！"
 print "下一步: 在 Frame_Main 点击左侧 RESET -> START 即可运行并核对静态节拍 (~54.6 JPH)"
 print "========================================================"

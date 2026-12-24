@@ -333,6 +333,20 @@ if not existsObject(pTurn + ".InnerJig")
     tmpObj.Name := "InnerJig"
 end
 
+// 2D 多帧旋转动画转台基类 (继承自 Station，导入 7 帧 0°~180° 图标后供 Pocket & Rocker 共享)
+var stTurnAnim : object
+if existsObject(pSt + ".St_Turntable_Anim")
+    stTurnAnim := str_to_obj(pSt + ".St_Turntable_Anim")
+elseif existsObject(".GM_D2UX_Lib.St_Turntable_Anim")
+    stTurnAnim := str_to_obj(".GM_D2UX_Lib.St_Turntable_Anim")
+else
+    stTurnAnim := clsStation.derive(dirSt, "St_Turntable_Anim")
+end
+if stTurnAnim.getAttrNo("AnimStep") <= 0
+    stTurnAnim.createAttr("AnimStep", "integer")
+end
+stTurnAnim.AnimStep := 0
+
 var stSlide : object
 var pSlide : string
 if existsObject(pSt + ".St_SlideTable_2Pos")
@@ -538,6 +552,17 @@ end
 
 if (not existsObject(pLines + ".Frame_CP_Side")) and (not existsObject(".GM_D2UX_Lib.Frame_CP_Side"))
     lineBase.derive(dirLines, "Frame_CP_Side")
+end
+if (not existsObject(pLines + ".Frame_CenterPillar")) and (not existsObject(".GM_D2UX_Lib.Frame_CenterPillar"))
+    var fCPBoot : object := lineBase.derive(dirLines, "Frame_CenterPillar")
+    if fCPBoot.getAttrNo("OutputOK_L") <= 0
+        fCPBoot.createAttr("OutputOK_L", "integer")
+    end
+    if fCPBoot.getAttrNo("OutputOK_R") <= 0
+        fCPBoot.createAttr("OutputOK_R", "integer")
+    end
+    fCPBoot.OutputOK_L := 0
+    fCPBoot.OutputOK_R := 0
 end
 
 var fPkt : object

@@ -8,6 +8,13 @@ current.OutputOK        := 0
 current.OutputNG        := 0
 current.OutputGlueScrap := 0
 
+if current.getAttrNo("OutputOK_L") > 0
+    current.OutputOK_L := 0
+end
+if current.getAttrNo("OutputOK_R") > 0
+    current.OutputOK_R := 0
+end
+
 if current.getAttrNo("LiveJPH") > 0
     current.LiveJPH := 0.0
 end

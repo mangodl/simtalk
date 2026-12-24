@@ -1,10 +1,51 @@
 ﻿// =============================================================================
 // OnEnter_ST110_Turn.simtalk
 // 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnEnter_ST110_Turn
-// 功能: 工件进入 ST110_G 180° 转台开始向 B 侧旋转时，立即锁定转台入口。
+// 功能: 工件进入 ST110_G 180° 转台开始向 B 侧旋转时，立即锁定转台入口，并异步触发
+//       7 帧 (0°->180°) 2D 旋转动画（零阻塞，不影响节拍）。
 //       此时外侧 ST110_G_Load 可并行人工上料下一件，待内侧 110R1 焊完且 120R1 抓走
 //       退回 Home 位后，由 OnExit_Rob120 解锁允许下一轮 180° 旋转。
 // 挂载位置: ST110_G_Turn.EntranceCtrl
 // =============================================================================
 
 ?.EntranceLocked := true
+
+// Plant Simulation 无 NumIcons 属性，统一用 existsIcon(k) 探测图标总数
+var maxIcon : integer := 0
+var k : integer
+for k := 1 to 20
+    if ?.existsIcon(k)
+        maxIcon := k
+    else
+        exitloop
+    end
+next
+
+if maxIcon >= 6
+    var startIcon : integer := 1
+    if maxIcon >= 7
+        ?.CurrIconNo := 2
+        var nm2 : string := strToLower(?.CurrIcon)
+        if maxIcon >= 8 and (nm2 = "failed" or nm2 = "waiting" or nm2 = "paused" or nm2 = "故障")
+            startIcon := 1
+        else
+            startIcon := maxIcon - 6
+        end
+    end
+
+    if ?.getAttrNo("AnimStep") > 0
+        ?.AnimStep := 0
+    end
+    ?.CurrIconNo := startIcon
+
+    var tTurn : real := 4.5
+    var pTbl : object := root.tbl_Params
+    if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_Turntable_Rotate") > 0)
+        tTurn := str_to_num(pTbl["Value", "PKT_Turntable_Rotate"])
+    end
+    var dt : real := max(0.05, tTurn / 6.0)
+    if existsObject(to_str(current) + ".Anim_ST110_Turn")
+        var mAnim : object := str_to_obj(to_str(current) + ".Anim_ST110_Turn")
+        mAnim.methcall(dt)
+    end
+end

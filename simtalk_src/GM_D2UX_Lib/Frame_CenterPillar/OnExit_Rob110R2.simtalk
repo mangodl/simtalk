@@ -1,0 +1,19 @@
+﻿// =============================================================================
+// OnExit_Rob110R2.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.OnExit_Rob110R2
+// 功能: 110R2L / 110R2R 将焊后工件抓出 ST110_G 夹具并进入 ST115_R 固定焊枪位后，
+//       立即释放对应侧 ST110_G_Load 入口互锁，允许上料操作员 TM4 进入光幕上料下一件。
+// 挂载位置: Rob_110R2L.ExitCtrl / Rob_110R2R.ExitCtrl
+// =============================================================================
+
+@.move
+
+if ?.Name = "Rob_110R2L"
+    if existsObject(to_str(current) + ".ST110_G_Load_L")
+        current.ST110_G_Load_L.EntranceLocked := false
+    end
+else
+    if existsObject(to_str(current) + ".ST110_G_Load_R")
+        current.ST110_G_Load_R.EntranceLocked := false
+    end
+end

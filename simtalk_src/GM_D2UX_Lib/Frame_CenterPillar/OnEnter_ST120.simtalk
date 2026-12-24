@@ -1,0 +1,42 @@
+﻿// =============================================================================
+// OnEnter_ST120.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.OnEnter_ST120
+// 功能: 1) 工件从 ST115_R 固定焊枪放至中转台 ST120_P (LH/RH 通用) 时锁定中转台单件入口，
+//          保证 ST120_P 同一时刻仅承载 1 件，直至 120R1 抓放到下料台 ST130_U 后释放；
+//       2) 异步触发对应侧 110R2 在完成放件 (4.5s) + 空载返回 Home (3.5s) 后解锁，
+//          完整还原 110R2 29.5s / 31.9s 闭环节拍且不影响 ST115_R 修磨换帽逻辑。
+// 挂载位置: Rob_120R2L.EntranceCtrl / Rob_120R2R.EntranceCtrl
+// =============================================================================
+
+?.EntranceLocked := true
+
+var pTbl     : object := root.tbl_Params
+var tPlace   : real   := 4.5
+var tMoveMid : real   := 3.5
+
+if pTbl /= void
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_place") > 0)
+        tPlace := str_to_num(pTbl["Value", "t_place"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_mid") > 0)
+        tMoveMid := str_to_num(pTbl["Value", "t_move_mid"])
+    end
+end
+
+var tRel : real := tPlace + tMoveMid
+
+if ?.Name = "Rob_120R2L"
+    if existsObject(to_str(current) + ".Unlock_Rob110R2_L")
+        var mL : object := str_to_obj(to_str(current) + ".Unlock_Rob110R2_L")
+        mL.methcall(tRel)
+    elseif existsObject(to_str(current) + ".Rob_110R2L")
+        current.Rob_110R2L.EntranceLocked := false
+    end
+else
+    if existsObject(to_str(current) + ".Unlock_Rob110R2_R")
+        var mR : object := str_to_obj(to_str(current) + ".Unlock_Rob110R2_R")
+        mR.methcall(tRel)
+    elseif existsObject(to_str(current) + ".Rob_110R2R")
+        current.Rob_110R2R.EntranceLocked := false
+    end
+end

@@ -4,8 +4,8 @@
 // 功能: Rocker 门槛梁产线专属参数注入与三口径切换：
 //       - 读取 cfg_RKR_ST120 (46_NoWeld / 50_SingleJig / 50_SlideTable)
 //       - 精确区分机器人抓枪 (2.8s/点) 与 ST115_R 固定焊枪 (2.4s/点)
-//       - 注入 ST100_G / ST008_A 涂胶 / ST110A/B_G 双工位滑台 / ST115_R / ST120_G 节拍
-//       - 复位 ST100_G / ST110_Slide / Rob_120R1 互锁，并按 RKR_Workers (1/2/3人) 动态分配 TM2/TM3
+//       - 注入 ST100_G / ST008_A 涂胶 / ST110A/B_G 180°双工位转台 / ST115_R / ST120_G 节拍
+//       - 复位 ST100_G / ST110_G_Turn / Rob_120R1 互锁，并按 RKR_Workers (1/2/3人) 动态分配 TM2/TM3
 // =============================================================================
 
 var pTbl : object := root.tbl_Params
@@ -21,7 +21,7 @@ var tLoad2       : real    := 10.0
 var tLoad3Unload : real    := 19.0
 var sST100       : integer := 12
 var tSealer      : real    := 7.8
-var tSlide       : real    := 4.0
+var tTurn        : real    := 4.5
 var sST110B      : integer := 17
 var sST115       : integer := 17
 var sExtra       : integer := 4
@@ -61,8 +61,8 @@ if pTbl /= void
     if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST008_SealerTime") > 0)
         tSealer := str_to_num(pTbl["Value", "RKR_ST008_SealerTime"])
     end
-    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Slide_Shift") > 0)
-        tSlide := str_to_num(pTbl["Value", "RKR_Slide_Shift"])
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Turntable_Rotate") > 0)
+        tTurn := str_to_num(pTbl["Value", "RKR_Turntable_Rotate"])
     end
     if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST110B_Spots") > 0)
         sST110B := str_to_num(pTbl["Value", "RKR_ST110B_Spots"])
@@ -108,16 +108,39 @@ if existsObject(to_str(current) + ".ST008_A")
     ST008_A.ExitCtrl := "OnSealerExit_ST008"
 end
 
-// 2. ST110A/B_G 双工位滑台 + 110R1 焊接区
-//    单循环总计: 滑台进(4.0) + 夹紧焊17点(50.1) + 110R1清枪(3.0) + 120R1抓出(6.0) + 滑台出(4.0) = 67.1s
+// 2. ST110A/B_G 180° 双工位转台 + 110R1 焊接区
+//    单循环总计: 转台180°(4.5) + 110R1接近退回(3.0) + 夹紧焊17点(50.1) + 120R1抓出(6.0) = 63.6s
 if existsObject(to_str(current) + ".ST110A_G")
     ST110A_G.ProcTime := tLoad2
 end
-if existsObject(to_str(current) + ".ST110_Slide")
-    ST110_Slide.ProcTime       := tSlide
-    ST110_Slide.EntranceCtrl   := "OnEnter_ST110_Slide"
-    ST110_Slide.ExitCtrl       := "CheckGlueOpenTime_ST110B"
-    ST110_Slide.EntranceLocked := false
+if existsObject(to_str(current) + ".ST110_G_Turn")
+    ST110_G_Turn.ProcTime       := tTurn
+    ST110_G_Turn.EntranceCtrl   := "OnEnter_ST110_Turn"
+    ST110_G_Turn.ExitCtrl       := "CheckGlueOpenTime_ST110B"
+    ST110_G_Turn.EntranceLocked := false
+    if ST110_G_Turn.getAttrNo("AnimStep") > 0
+        ST110_G_Turn.AnimStep := 0
+    end
+    var maxIconRkr : integer := 0
+    var kIconRkr : integer
+    for kIconRkr := 1 to 20
+        if ST110_G_Turn.existsIcon(kIconRkr)
+            maxIconRkr := kIconRkr
+        else
+            exitloop
+        end
+    next
+    if maxIconRkr >= 7
+        ST110_G_Turn.CurrIconNo := 2
+        var nm2Rkr : string := strToLower(ST110_G_Turn.CurrIcon)
+        if maxIconRkr >= 8 and (nm2Rkr = "failed" or nm2Rkr = "waiting" or nm2Rkr = "paused" or nm2Rkr = "故障")
+            ST110_G_Turn.CurrIconNo := 1
+        else
+            ST110_G_Turn.CurrIconNo := maxIconRkr - 6
+        end
+    elseif maxIconRkr >= 1
+        ST110_G_Turn.CurrIconNo := 1
+    end
 end
 if existsObject(to_str(current) + ".ST110B_G")
     ST110B_G.SpotCount := sST110B
@@ -133,7 +156,7 @@ if existsObject(to_str(current) + ".Rob_110R1")
 end
 
 // 3. 120R1 固定枪补焊 + ST120_G 三口径末序区
-//    - 46_NoWeld:     6.0 + 43.8 + 0.0  + 4.5 + 5.0 = 59.3s (瓶颈在 ST110B_G 67.1s -> 53.7 Gross JPH)
+//    - 46_NoWeld:     6.0 + 43.8 + 0.0  + 4.5 + 5.0 = 59.3s (瓶颈在 100R1 64.9s -> 55.5 Gross JPH；ST110B_G 为 63.6s)
 //    - 50_SlideTable: 6.0 + 43.8 + 13.7 + 4.5 + 5.0 = 73.0s (49.3 Gross JPH)
 //    - 50_SingleJig:  6.0 + 43.8 + 24.7 + 4.5 + 5.0 = 84.0s (42.9 Gross JPH)
 if existsObject(to_str(current) + ".Rob_120R1")

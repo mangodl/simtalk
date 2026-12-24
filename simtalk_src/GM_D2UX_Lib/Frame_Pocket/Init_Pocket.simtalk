@@ -105,6 +105,29 @@ if existsObject(to_str(current) + ".ST110_G_Turn")
     ST110_G_Turn.ProcTime := tTurn + tClamp
     ST110_G_Turn.EntranceCtrl := "OnEnter_ST110_Turn"
     ST110_G_Turn.EntranceLocked := false
+    if ST110_G_Turn.getAttrNo("AnimStep") > 0
+        ST110_G_Turn.AnimStep := 0
+    end
+    var maxIconPkt : integer := 0
+    var kIconPkt : integer
+    for kIconPkt := 1 to 20
+        if ST110_G_Turn.existsIcon(kIconPkt)
+            maxIconPkt := kIconPkt
+        else
+            exitloop
+        end
+    next
+    if maxIconPkt >= 7
+        ST110_G_Turn.CurrIconNo := 2
+        var nm2Pkt : string := strToLower(ST110_G_Turn.CurrIcon)
+        if maxIconPkt >= 8 and (nm2Pkt = "failed" or nm2Pkt = "waiting" or nm2Pkt = "paused" or nm2Pkt = "故障")
+            ST110_G_Turn.CurrIconNo := 1
+        else
+            ST110_G_Turn.CurrIconNo := maxIconPkt - 6
+        end
+    elseif maxIconPkt >= 1
+        ST110_G_Turn.CurrIconNo := 1
+    end
 end
 if existsObject(to_str(current) + ".ST110_Jig1")
     ST110_Jig1.SpotCount := sJig1

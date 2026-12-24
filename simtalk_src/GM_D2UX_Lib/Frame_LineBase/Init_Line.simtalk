@@ -90,7 +90,10 @@ for i := 1 to current.NumNodes
     end
 next
 
-// 2.4 调用子产线专属配置钩子（如 Pocket 双口径 / Rocker 三口径与固定枪节拍注入）
+// 2.4 调用子产线专属配置钩子（Center Pillar 双线 / Pocket 双口径 / Rocker 三口径与固定枪节拍注入）
+if existsObject(to_str(current) + ".Init_CenterPillar")
+    current.Init_CenterPillar
+end
 if existsObject(to_str(current) + ".Init_Pocket")
     current.Init_Pocket
 end

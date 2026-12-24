@@ -3,7 +3,7 @@
 // 用途: 幂等一键搭建 GM D2UX Rocker 门槛梁产线的完整工位拓扑与 2D CAD 比例布局：
 //       1) 在 .GM_D2UX_Lib.Lines_HMI.Frame_Rocker 内搭建 1:1 对应总布置图
 //          (LO-SMLF-GM-D2UX_ROCKER-GENERAL LAYOUT.pdf / bg_rocker_layout_760.png) 的 2D 拓扑
-//       2) 自动连接全部 17 条物料流 Connector、100R1 焊涂胶闭环锁、ST110A/B_G 双工位滑台互锁、
+//       2) 自动连接全部 17 条物料流 Connector、100R1 焊涂胶闭环锁、ST110A/B_G 180°双工位转台互锁、
 //          涂胶 Open Time 超时分流 (ST_DUMP)、120R1 串行独占锁与 ST120_G 三口径末序切换
 //       3) 配置 TM2/TM3 双操作员池 + Broker_RKR1/RKR2 + WP_Load1/WP_Load2/WP_Unload +
 //          全线步行走廊 (FP_Corr12 4.0m + FP_Corr23 3.0m)，一键支持 RKR_Workers = 1 / 2 / 3 人切换
@@ -76,6 +76,12 @@ var clsWorkerPool, clsBroker, clsWorkplace, clsFootPath : object
 var clsMethod : object
 
 var lib : object := str_to_obj(".GM_D2UX_Lib")
+var dirSt : object
+if existsObject(".GM_D2UX_Lib.Stations_Weld")
+    dirSt := str_to_obj(".GM_D2UX_Lib.Stations_Weld")
+else
+    dirSt := lib
+end
 var folderIcn : string := lib.InternalClassName
 var i, j : integer
 var n1, n2 : object
@@ -123,6 +129,20 @@ if clsSource = void or clsDrain = void or clsStation = void or clsConnector = vo
     return
 end
 
+// 确保公共 2D 旋转转台类 St_Turntable_Anim 就绪（Pocket 与 Rocker 共享，只导一次 7 帧图标即可）
+var clsStTurnAnim : object
+if existsObject(pSt + ".St_Turntable_Anim")
+    clsStTurnAnim := str_to_obj(pSt + ".St_Turntable_Anim")
+elseif existsObject(".GM_D2UX_Lib.St_Turntable_Anim")
+    clsStTurnAnim := str_to_obj(".GM_D2UX_Lib.St_Turntable_Anim")
+else
+    clsStTurnAnim := clsStation.derive(dirSt, "St_Turntable_Anim")
+end
+if clsStTurnAnim.getAttrNo("AnimStep") <= 0
+    clsStTurnAnim.createAttr("AnimStep", "integer")
+end
+clsStTurnAnim.AnimStep := 0
+
 print "=== 开始搭建 Rocker 门槛梁产线工位拓扑与 2D 布局 -> ", pRkr, " ==="
 
 if fRkr.hasAttribute("ShowGrid")
@@ -137,7 +157,7 @@ var tmpObj : object
 // 3. 在 Frame_Rocker 内创建/定位全部 2D 实体对象 (1:1 对齐 bg_rocker_layout_760.png)
 //    CAD 底图尺寸: 760 x 603 px
 //    - 左区 (Zone 1): Rack_In_RKR1 -> ST100_G_Load -> ST100_G(12点) -> Rob_100R1 -> ST008_A(涂胶)
-//    - 中区 (Zone 1): ST110A_G(上件2) -> ST110_Slide(双工位滑台 + OpenTime校验/ST_DUMP) -> ST110B_G(17点) -> Rob_110R1
+//    - 中区 (Zone 1): ST110A_G(上件2) -> ST110_G_Turn(180°双工位转台 + OpenTime校验/ST_DUMP) -> Rob_110R1 -> ST110B_G(17点)
 //    - 右区 (Zone 2): Rob_120R1 -> ST115_R(固定枪17点) -> ST120_G_Weld(0/4点) -> ST120_G_Mark -> ST120_G_Unload -> Rack_FG_RKR
 //    - 底部走廊: WP_Load1 <-> FP_Corr12(4.0m) <-> WP_Load2 <-> FP_Corr23(3.0m) <-> WP_Unload
 //    - 右外缘后台区 (x=860..960): 方法、统计表、Source/Drain、Broker_RKR1/RKR2、TM2/TM3
@@ -165,6 +185,16 @@ end
 if existsObject(pRkr + ".FP_W3")
     str_to_obj(pRkr + ".FP_W3").deleteObject
 end
+// 清理旧版滑台命名对象与方法（ST110A/B_G 已按 CAD 总布置图确认修正为 180° 双工位转台 ST110_G_Turn）
+if existsObject(pRkr + ".ST110_Slide")
+    str_to_obj(pRkr + ".ST110_Slide").deleteObject
+end
+if existsObject(pRkr + ".OnEnter_ST110_Slide")
+    str_to_obj(pRkr + ".OnEnter_ST110_Slide").deleteObject
+end
+if existsObject(pRkr + ".Unlock_ST110_Slide")
+    str_to_obj(pRkr + ".Unlock_ST110_Slide").deleteObject
+end
 
 var baseObjs : string[]  := ["Init_Line", "Reset_Line", "PauseZone", "Refresh_Charts", "tbl_StatRobots", "tbl_StatStations"]
 var baseObjY : integer[] := [60, 120, 180, 240, 300, 360]
@@ -176,7 +206,7 @@ for i := 1 to baseObjs.Dim
     end
 next
 
-var rkrMeths : string[]  := ["Init_Rocker", "OnExit_ST100_Load", "OnSealerExit_ST008", "OnEnter_ST110_Slide", "CheckGlueOpenTime_ST110B", "Unlock_ST110_Slide", "OnEnter_Rob120", "OnExit_Rob120", "OnExit_ST120_Mark", "OnExit_ST120_Unload"]
+var rkrMeths : string[]  := ["Init_Rocker", "OnExit_ST100_Load", "OnSealerExit_ST008", "OnEnter_ST110_Turn", "Anim_ST110_Turn", "CheckGlueOpenTime_ST110B", "OnEnter_Rob120", "OnExit_Rob120", "OnExit_ST120_Mark", "OnExit_ST120_Unload"]
 var rkrMethY : integer[] := [40, 100, 160, 220, 280, 340, 400, 460, 520, 580]
 for i := 1 to rkrMeths.Dim
     if existsObject(pRkr + "." + rkrMeths[i])
@@ -280,7 +310,7 @@ oSt008.YPos     := 215
 oSt008.ProcTime := 7.8
 oSt008.ExitCtrl := "OnSealerExit_ST008"
 
-// 3.4 中区 (Zone 1): ST110A_G 上件2 + 双工位滑台 + ST_DUMP + ST110B_G 17点焊 + Rob_110R1
+// 3.4 中区 (Zone 1): ST110A_G 上件2 + 180°双工位转台 ST110_G_Turn + ST_DUMP + ST110B_G 17点焊 + Rob_110R1
 var oSt110A : object
 if existsObject(pRkr + ".ST110A_G")
     oSt110A := str_to_obj(pRkr + ".ST110A_G")
@@ -292,19 +322,27 @@ oSt110A.XPos     := 415
 oSt110A.YPos     := 418
 oSt110A.ProcTime := 10.0
 
-var oSlide : object
-if existsObject(pRkr + ".ST110_Slide")
-    oSlide := str_to_obj(pRkr + ".ST110_Slide")
+var oStTurn : object
+if existsObject(pRkr + ".ST110_G_Turn")
+    oStTurn := str_to_obj(pRkr + ".ST110_G_Turn")
+    if oStTurn.origin /= clsStTurnAnim
+        oStTurn.deleteObject
+        oStTurn := clsStTurnAnim.createObject(fRkr, 415, 360)
+        oStTurn.Name := "ST110_G_Turn"
+    end
 else
-    oSlide := clsStation.createObject(fRkr, 415, 360)
-    oSlide.Name := "ST110_Slide"
+    oStTurn := clsStTurnAnim.createObject(fRkr, 415, 360)
+    oStTurn.Name := "ST110_G_Turn"
 end
-oSlide.XPos           := 415
-oSlide.YPos           := 360
-oSlide.ProcTime       := 4.0
-oSlide.EntranceCtrl   := "OnEnter_ST110_Slide"
-oSlide.ExitCtrl       := "CheckGlueOpenTime_ST110B"
-oSlide.EntranceLocked := false
+oStTurn.XPos           := 415
+oStTurn.YPos           := 360
+oStTurn.ProcTime       := 4.5
+oStTurn.EntranceCtrl   := "OnEnter_ST110_Turn"
+oStTurn.ExitCtrl       := "CheckGlueOpenTime_ST110B"
+oStTurn.EntranceLocked := false
+if oStTurn.getAttrNo("AnimStep") > 0
+    oStTurn.AnimStep := 0
+end
 
 var oDump : object
 if existsObject(pRkr + ".ST_DUMP")
@@ -445,7 +483,7 @@ end
 oDrain.XPos := 860
 oDrain.YPos := 480
 
-print "[1/5] Rocker 工位、三台机器人、涂胶、滑台与料架 2D 落位完成 (18 个核心对象)"
+print "[1/5] Rocker 工位、三台机器人、涂胶、180°转台与料架 2D 落位完成 (18 个核心对象)"
 
 // =============================================================================
 // 4. 底部操作员走廊: TM2 / TM3 工人池 + Broker_RKR1/2 + 3 个 Workplace + 步行走廊
@@ -651,10 +689,10 @@ end
 // =============================================================================
 // 5. 重建全部工位拓扑连线 (旧连线已在 3.1 清理，Rob_110R1 / Rob_120R1 已刷新全新角度表)
 //    关键约束: Plant Simulation 中两台 PickAndPlace 不能直连，因此必须为
-//    ST110_Slide -> Rob_110R1 -> ST110B_G -> Rob_120R1 -> ST115_R (严格工位与机器人交替)
+//    ST110_G_Turn -> Rob_110R1 -> ST110B_G -> Rob_120R1 -> ST115_R (严格工位与机器人交替)
 // =============================================================================
-var connFrom : object[] := [oSrc,    oRackIn,    oSt100Load, oSt100,  oRob100, oSt008,  oSt110A, oSlide,  oSlide, oRob110, oSt110B, oRob120, oSt115,     oSt120Weld, oSt120Mark,   oSt120Unload, oRackFG]
-var connTo   : object[] := [oRackIn, oSt100Load, oSt100,     oRob100, oSt008,  oSt110A, oSlide,  oRob110, oDump,  oSt110B, oRob120, oSt115,  oSt120Weld, oSt120Mark, oSt120Unload, oRackFG,      oDrain]
+var connFrom : object[] := [oSrc,    oRackIn,    oSt100Load, oSt100,  oRob100, oSt008,  oSt110A, oStTurn, oStTurn, oRob110, oSt110B, oRob120, oSt115,     oSt120Weld, oSt120Mark,   oSt120Unload, oRackFG]
+var connTo   : object[] := [oRackIn, oSt100Load, oSt100,     oRob100, oSt008,  oSt110A, oStTurn, oRob110, oDump,   oSt110B, oRob120, oSt115,  oSt120Weld, oSt120Mark, oSt120Unload, oRackFG,      oDrain]
 
 var ci, si : integer
 var aObj, bObj : object
@@ -766,6 +804,7 @@ end
 
 print "========================================================"
 print "GM D2UX Rocker 产线工位拓扑 + 2D 布局落位全部完成！"
-print "贴图提示: 双击打开 Frame_Rocker 图标编辑器，导入 data/layouts/bg_rocker_layout_760.png 即可 1:1 贴合 CAD 底图"
-print "下一步: 在 Frame_Main 点击左侧 RESET -> START 即可验证静态节拍 (46点≈53.7 JPH / 50点单夹具≈42.9 JPH)"
+print "贴图提示: 1) Frame_Rocker 图标编辑器导入 data/layouts/bg_rocker_layout_760.png"
+print "          2) 打开类库 .GM_D2UX_Lib.Stations_Weld.St_Turntable_Anim 图标编辑器，依次导入 data/icons/turntable/turn_000.png ~ turn_180.png (共7帧)，Pocket 与 Rocker 转台即可同步转动！"
+print "下一步: 在 Frame_Main 点击左侧 RESET -> START 即可验证静态节拍 (46点瓶颈100R1≈55.5 JPH / 50点单夹具≈42.9 JPH)"
 print "========================================================"

@@ -1,0 +1,356 @@
+﻿// =============================================================================
+// Init_CenterPillar.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_CenterPillar.Init_CenterPillar
+// 功能: Center Pillar (B柱内板总成，左右对称双线 10 台机器人) 专属参数注入与双口径切换：
+//       - 读取 cfg_CP_Spots (21=动作顺序文本 / 24=CAD布局图)
+//       - 左右双线独立分区: LH = Zone 1 (CP_L_Zone1), RH = Zone 2 (CP_R_Zone1)
+//       - 精确区分机器人抓枪 (2.8s/点) 与 ST115_R 固定焊枪 (2.4s/点)
+//       - 保证零故障基准与静态测算一致 (ST110_G=39.2s, 110R2=29.5/31.9s, ST120_P=39.3/44.9s)
+//       - 按 CP_Workers_Load (1/2) 与 CP_Workers_Unload (1/2) 动态配置 TM4 / TM5 操作员池
+// =============================================================================
+
+var pTbl : object := root.tbl_Params
+
+var cfgSpots      : integer := 21
+var tSpotRob      : real    := 2.8
+var tSpotPed      : real    := 2.4
+var tClamp        : real    := 2.5
+var tPick         : real    := 4.5
+var tPlace        : real    := 4.5
+var tMoveShort    : real    := 2.5
+var tMoveMid      : real    := 3.5
+var tInterlock    : real    := 0.5
+var tLoad         : real    := 16.0
+var tUnload       : real    := 12.0
+var s110R1        : integer := 4
+var s110R3        : integer := 3
+var s115          : integer := 5
+var s120R1        : integer := 3
+var s120R2        : integer := 6
+var nWorkersLoad  : integer := 1
+var nWorkersUnl   : integer := 1
+var boxMain       : integer := 210
+var boxFG         : integer := 80
+
+if pTbl /= void
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("cfg_CP_Spots") > 0)
+        cfgSpots := str_to_num(pTbl["Value", "cfg_CP_Spots"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_robot") > 0)
+        tSpotRob := str_to_num(pTbl["Value", "t_spot_robot"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_pedestal") > 0)
+        tSpotPed := str_to_num(pTbl["Value", "t_spot_pedestal"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_clamp") > 0)
+        tClamp := str_to_num(pTbl["Value", "t_clamp"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_pick") > 0)
+        tPick := str_to_num(pTbl["Value", "t_pick"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_place") > 0)
+        tPlace := str_to_num(pTbl["Value", "t_place"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_short") > 0)
+        tMoveShort := str_to_num(pTbl["Value", "t_move_short"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_mid") > 0)
+        tMoveMid := str_to_num(pTbl["Value", "t_move_mid"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_interlock") > 0)
+        tInterlock := str_to_num(pTbl["Value", "t_interlock"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_OP_Load") > 0)
+        tLoad := str_to_num(pTbl["Value", "CP_OP_Load"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_OP_Unload") > 0)
+        tUnload := str_to_num(pTbl["Value", "CP_OP_Unload"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST110_Spots_R1") > 0)
+        s110R1 := str_to_num(pTbl["Value", "CP_ST110_Spots_R1"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST110_Spots_R3") > 0)
+        s110R3 := str_to_num(pTbl["Value", "CP_ST110_Spots_R3"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST120_Spots_R1") > 0)
+        s120R1 := str_to_num(pTbl["Value", "CP_ST120_Spots_R1"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_Workers_Load") > 0)
+        nWorkersLoad := str_to_num(pTbl["Value", "CP_Workers_Load"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_Workers_Unload") > 0)
+        nWorkersUnl := str_to_num(pTbl["Value", "CP_Workers_Unload"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_Box_Main") > 0)
+        boxMain := str_to_num(pTbl["Value", "CP_Box_Main"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_Box_FG") > 0)
+        boxFG := str_to_num(pTbl["Value", "CP_Box_FG"])
+    end
+
+    if cfgSpots = 24
+        current.LineMode := "24_Layout"
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST115_Spots_24") > 0)
+            s115 := str_to_num(pTbl["Value", "CP_ST115_Spots_24"])
+        else
+            s115 := 6
+        end
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST120_Spots_R2_24") > 0)
+            s120R2 := str_to_num(pTbl["Value", "CP_ST120_Spots_R2_24"])
+        else
+            s120R2 := 8
+        end
+    else
+        current.LineMode := "21_Text"
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST115_Spots_21") > 0)
+            s115 := str_to_num(pTbl["Value", "CP_ST115_Spots_21"])
+        else
+            s115 := 5
+        end
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CP_ST120_Spots_R2_21") > 0)
+            s120R2 := str_to_num(pTbl["Value", "CP_ST120_Spots_R2_21"])
+        else
+            s120R2 := 6
+        end
+    end
+end
+
+nWorkersLoad := max(1, nWorkersLoad)
+nWorkersUnl  := max(1, nWorkersUnl)
+current.WorkerCount := nWorkersLoad + nWorkersUnl
+
+if current.getAttrNo("OutputOK_L") > 0
+    current.OutputOK_L := 0
+end
+if current.getAttrNo("OutputOK_R") > 0
+    current.OutputOK_R := 0
+end
+
+// -----------------------------------------------------------------------------
+// 1. 计算单侧精确工位节拍（确保与静态节拍预估 0.0% 偏差）
+//    - ST110_G 闭环: 人工上件(16.0) + [R1(1.5) + Interlock(0.5) + ST110_G + R3(1.5) + ST110_G_R3 = 16.7] + 110R2抓出(6.5) = 39.2s
+//    - 110R2 闭环:   抓出(6.5) + ST115_R(0.5 + 5/6*2.4 + 2.5 = 15.0/17.4) + 放件(4.5) + 返回(3.5) = 29.5s / 31.9s
+//    - ST120_P 闭环: 放件+进退(7.5) + 夹紧+并行焊(2.5 + 6/8*2.8 = 19.3/24.9) + 120R1抓放到下料台(12.5) = 39.3s / 44.9s
+// -----------------------------------------------------------------------------
+var tWeld110 : real := max(s110R1, s110R3) * tSpotRob + tClamp + 3.0
+var tRem110  : real := max(1.0, tWeld110 - 3.0 - tInterlock)
+var t110Main : real := round(tRem110 * 0.65, 2)
+var t110Tail : real := round(tRem110 - t110Main, 2)
+var t110R2Pk : real := tPick + 2.0
+var tST115   : real := s115 * tSpotPed + 0.5 + tMoveShort
+var t120R2In : real := tPlace + 3.0
+var tST120P  : real := tClamp + max(s120R1, s120R2) * tSpotRob
+var t120R1Ex : real := tPick + tMoveMid + tPlace
+
+// -----------------------------------------------------------------------------
+// 2. 注入左侧 (LH / Zone 1) 与右侧 (RH / Zone 2) 全部工位与 10 台机器人参数
+// -----------------------------------------------------------------------------
+var sides   : string[] := ["L", "R"]
+var zones   : string[] := ["Zone 1", "Zone 2"]
+var ilZones : string[] := ["CP_L_Zone1", "CP_R_Zone1"]
+var si : integer
+var sd, pBase : string
+var oTmp : object
+
+pBase := to_str(current) + "."
+
+for si := 1 to 2
+    sd := sides[si]
+
+    if existsObject(pBase + "Rack_In_CP_" + sd)
+        oTmp := str_to_obj(pBase + "Rack_In_CP_" + sd)
+        oTmp.BoxCapacity := boxMain
+    end
+    if existsObject(pBase + "Rack_FG_CP_" + sd)
+        oTmp := str_to_obj(pBase + "Rack_FG_CP_" + sd)
+        oTmp.BoxCapacity := boxFG
+    end
+
+    if existsObject(pBase + "ST110_G_Load_" + sd)
+        oTmp := str_to_obj(pBase + "ST110_G_Load_" + sd)
+        oTmp.ProcTime       := tLoad
+        oTmp.EntranceCtrl   := "OnEnter_ST110_Load"
+        oTmp.EntranceLocked := false
+    end
+    if existsObject(pBase + "Rob_110R1" + sd)
+        oTmp := str_to_obj(pBase + "Rob_110R1" + sd)
+        if oTmp.hasAttribute("ProcTime")
+            oTmp.ProcTime := 1.5
+        end
+        oTmp.AssignedZone := zones[si]
+    end
+    if existsObject(pBase + "ST110_G_" + sd)
+        oTmp := str_to_obj(pBase + "ST110_G_" + sd)
+        oTmp.SpotCount     := s110R1
+        oTmp.ClampTime     := tClamp
+        oTmp.ProcTime      := t110Main
+        oTmp.InterlockZone := ilZones[si]
+        oTmp.DresserZone   := zones[si]
+    end
+    if existsObject(pBase + "Rob_110R3" + sd)
+        oTmp := str_to_obj(pBase + "Rob_110R3" + sd)
+        if oTmp.hasAttribute("ProcTime")
+            oTmp.ProcTime := 1.5
+        end
+        oTmp.AssignedZone := zones[si]
+    end
+    if existsObject(pBase + "ST110_G_R3_" + sd)
+        oTmp := str_to_obj(pBase + "ST110_G_R3_" + sd)
+        oTmp.SpotCount     := s110R3
+        oTmp.ClampTime     := 0.0
+        oTmp.ProcTime      := t110Tail
+        oTmp.InterlockZone := ""
+        oTmp.DresserZone   := zones[si]
+    end
+    if existsObject(pBase + "Rob_110R2" + sd)
+        oTmp := str_to_obj(pBase + "Rob_110R2" + sd)
+        if oTmp.hasAttribute("ProcTime")
+            oTmp.ProcTime := t110R2Pk
+        end
+        oTmp.AssignedZone   := zones[si]
+        oTmp.EntranceCtrl   := "OnEnter_Rob110R2"
+        oTmp.ExitCtrl       := "OnExit_Rob110R2"
+        oTmp.EntranceLocked := false
+    end
+    if existsObject(pBase + "ST115_R_" + sd)
+        oTmp := str_to_obj(pBase + "ST115_R_" + sd)
+        oTmp.SpotCount     := s115
+        oTmp.ClampTime     := 0.5
+        oTmp.ProcTime      := tST115
+        oTmp.InterlockZone := ""
+        oTmp.DresserZone   := zones[si]
+    end
+    if existsObject(pBase + "Rob_120R2" + sd)
+        oTmp := str_to_obj(pBase + "Rob_120R2" + sd)
+        if oTmp.hasAttribute("ProcTime")
+            oTmp.ProcTime := t120R2In
+        end
+        oTmp.AssignedZone   := zones[si]
+        oTmp.EntranceCtrl   := "OnEnter_ST120"
+        oTmp.EntranceLocked := false
+    end
+    if existsObject(pBase + "ST120_P_" + sd)
+        oTmp := str_to_obj(pBase + "ST120_P_" + sd)
+        oTmp.SpotCount     := s120R1 + s120R2
+        oTmp.ClampTime     := tClamp
+        oTmp.ProcTime      := tST120P
+        oTmp.InterlockZone := ""
+        oTmp.DresserZone   := zones[si]
+    end
+    if existsObject(pBase + "Rob_120R1" + sd)
+        oTmp := str_to_obj(pBase + "Rob_120R1" + sd)
+        if oTmp.hasAttribute("ProcTime")
+            oTmp.ProcTime := t120R1Ex
+        end
+        oTmp.AssignedZone := zones[si]
+        oTmp.ExitCtrl     := "OnExit_Rob120R1"
+    end
+    if existsObject(pBase + "ST130_U_" + sd)
+        oTmp := str_to_obj(pBase + "ST130_U_" + sd)
+        oTmp.ProcTime := tUnload
+        oTmp.ExitCtrl := "OnExit_ST130_Unload"
+    end
+next
+
+// -----------------------------------------------------------------------------
+// 3. 动态绑定 Broker / Workplace 到当前运行实例，并同步 TM4 (上料) / TM5 (下料) 人数
+// -----------------------------------------------------------------------------
+if existsObject(pBase + "Broker_CP_Load")
+    if existsObject(pBase + "TM4")
+        if TM4.hasAttribute("BrokerPath")
+            TM4.BrokerPath := current.Broker_CP_Load
+        elseif TM4.hasAttribute("Broker")
+            TM4.Broker := current.Broker_CP_Load
+        end
+    end
+    if existsObject(pBase + "ST110_G_Load_L") and ST110_G_Load_L.hasAttribute("Imp")
+        ST110_G_Load_L.Imp.Active     := true
+        ST110_G_Load_L.Imp.BrokerPath := current.Broker_CP_Load
+    end
+    if existsObject(pBase + "ST110_G_Load_R") and ST110_G_Load_R.hasAttribute("Imp")
+        ST110_G_Load_R.Imp.Active     := true
+        ST110_G_Load_R.Imp.BrokerPath := current.Broker_CP_Load
+    end
+end
+
+if existsObject(pBase + "Broker_CP_Unload")
+    if existsObject(pBase + "TM5")
+        if TM5.hasAttribute("BrokerPath")
+            TM5.BrokerPath := current.Broker_CP_Unload
+        elseif TM5.hasAttribute("Broker")
+            TM5.Broker := current.Broker_CP_Unload
+        end
+    end
+    if existsObject(pBase + "ST130_U_L") and ST130_U_L.hasAttribute("Imp")
+        ST130_U_L.Imp.Active     := true
+        ST130_U_L.Imp.BrokerPath := current.Broker_CP_Unload
+    end
+    if existsObject(pBase + "ST130_U_R") and ST130_U_R.hasAttribute("Imp")
+        ST130_U_R.Imp.Active     := true
+        ST130_U_R.Imp.BrokerPath := current.Broker_CP_Unload
+    end
+end
+
+if existsObject(pBase + "WP_Load_L") and existsObject(pBase + "ST110_G_Load_L")
+    if WP_Load_L.hasAttribute("Station")
+        WP_Load_L.Station := current.ST110_G_Load_L
+    elseif WP_Load_L.hasAttribute("SupportedStation")
+        WP_Load_L.SupportedStation := current.ST110_G_Load_L
+    elseif WP_Load_L.hasAttribute("Obj")
+        WP_Load_L.Obj := current.ST110_G_Load_L
+    end
+end
+if existsObject(pBase + "WP_Load_R") and existsObject(pBase + "ST110_G_Load_R")
+    if WP_Load_R.hasAttribute("Station")
+        WP_Load_R.Station := current.ST110_G_Load_R
+    elseif WP_Load_R.hasAttribute("SupportedStation")
+        WP_Load_R.SupportedStation := current.ST110_G_Load_R
+    elseif WP_Load_R.hasAttribute("Obj")
+        WP_Load_R.Obj := current.ST110_G_Load_R
+    end
+end
+if existsObject(pBase + "WP_Unload_L") and existsObject(pBase + "ST130_U_L")
+    if WP_Unload_L.hasAttribute("Station")
+        WP_Unload_L.Station := current.ST130_U_L
+    elseif WP_Unload_L.hasAttribute("SupportedStation")
+        WP_Unload_L.SupportedStation := current.ST130_U_L
+    elseif WP_Unload_L.hasAttribute("Obj")
+        WP_Unload_L.Obj := current.ST130_U_L
+    end
+end
+if existsObject(pBase + "WP_Unload_R") and existsObject(pBase + "ST130_U_R")
+    if WP_Unload_R.hasAttribute("Station")
+        WP_Unload_R.Station := current.ST130_U_R
+    elseif WP_Unload_R.hasAttribute("SupportedStation")
+        WP_Unload_R.SupportedStation := current.ST130_U_R
+    elseif WP_Unload_R.hasAttribute("Obj")
+        WP_Unload_R.Obj := current.ST130_U_R
+    end
+end
+
+if existsObject(pBase + "TM4")
+    if TM4.hasAttribute("getCreationTable") and TM4.hasAttribute("setCreationTable")
+        var ct4 : table
+        ct4.create
+        TM4.getCreationTable(ct4)
+        if ct4.YDim >= 1
+            ct4[2, 1] := nWorkersLoad
+            TM4.setCreationTable(ct4)
+        end
+    end
+end
+if existsObject(pBase + "TM5")
+    if TM5.hasAttribute("getCreationTable") and TM5.hasAttribute("setCreationTable")
+        var ct5 : table
+        ct5.create
+        TM5.getCreationTable(ct5)
+        if ct5.YDim >= 1
+            ct5[2, 1] := nWorkersUnl
+            TM5.setCreationTable(ct5)
+        end
+    end
+end
+
+print "[Init_CenterPillar] Center Pillar 双线配置完成 | 模式: ", current.LineMode,
+      " | 单侧焊点: ST110=", s110R1, "+", s110R3, ", ST115=", s115, ", ST120=", s120R1, "+", s120R2,
+      " | 操作员: 上料TM4=", nWorkersLoad, "人, 下料TM5=", nWorkersUnl, "人 (总计 ", current.WorkerCount, "人)"
