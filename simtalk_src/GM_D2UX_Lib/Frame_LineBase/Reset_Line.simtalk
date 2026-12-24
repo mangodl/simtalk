@@ -1,12 +1,28 @@
 ﻿// =============================================================================
 // Reset_Line.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.Frame_LineBase.Reset_Line
-// 功能: 仿真 Reset 时清零产线产量、NG、涂胶报废与各工位焊点修磨计数器
+// 功能: 仿真 Reset 时清零产线产量、NG、涂胶报废、实时 JPH、Zone 分区计数与各工位修磨/换帽计数器
 // =============================================================================
 
 current.OutputOK        := 0
 current.OutputNG        := 0
 current.OutputGlueScrap := 0
+
+if current.getAttrNo("LiveJPH") > 0
+    current.LiveJPH := 0.0
+end
+if current.getAttrNo("Zone1_DressCount") > 0
+    current.Zone1_DressCount := 0
+end
+if current.getAttrNo("Zone1_CapChangeCount") > 0
+    current.Zone1_CapChangeCount := 0
+end
+if current.getAttrNo("Zone2_DressCount") > 0
+    current.Zone2_DressCount := 0
+end
+if current.getAttrNo("Zone2_CapChangeCount") > 0
+    current.Zone2_CapChangeCount := 0
+end
 
 var i : integer
 var obj : object
@@ -15,5 +31,21 @@ for i := 1 to current.NumNodes
     obj := current.Node(i)
     if obj.getAttrNo("TipSpotCounter") > 0
         obj.TipSpotCounter := 0
+    end
+    if obj.getAttrNo("TipDressCounter") > 0
+        obj.TipDressCounter := 0
+    end
+    if obj.getAttrNo("TotalDressCount") > 0
+        obj.TotalDressCount := 0
+    end
+    if obj.getAttrNo("TotalCapChangeCount") > 0
+        obj.TotalCapChangeCount := 0
+    end
+    if obj.getAttrNo("TipDressTotalTime") > 0
+        obj.TipDressTotalTime := 0.0
+    end
+    // 复位异常残留的 Paused 状态
+    if obj.hasAttribute("Paused")
+        obj.Paused := false
     end
 next

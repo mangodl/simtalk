@@ -1,0 +1,84 @@
+// =============================================================================
+// UI_RefreshDisplays.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_Main.UI_RefreshDisplays
+// 功能: 实时刷新 Magna 风格左侧面板的全部文本变量与复选框状态：
+//       - Throughput Per Hour (实时 JPH)
+//       - Run 1 Shift / Run 1 day / Run 3 days / Run Continuous 互斥显示
+//       - Cap Changer and Tip Dresser On/Off & Failure Active
+//       - Points_per_Dresser=xxx / Dressers_per_Cap_change=xx
+//       - Zone 1 / Zone 2 No Dresser & Cap Changes 实时计数
+// =============================================================================
+
+// 1. 计算全局（或三条线汇总）实时 Throughput Per Hour (JPH)
+var simHours : real := 0.0
+var ec : object := current.EventController
+if ec = void
+    ec := root.EventController
+end
+if ec /= void
+    simHours := ec.SimTime / 3600.0
+end
+
+var totalOK : integer := 0
+var lineNames : string[] := ["Line_CenterPillar", "Line_Pocket", "Line_Rocker"]
+var i : integer
+var ln : object
+
+for i := 1 to lineNames.Dim
+    if existsObject(current.path + "." + lineNames[i])
+        ln := str_to_obj(current.path + "." + lineNames[i])
+        totalOK += ln.OutputOK
+        if simHours > 0 and ln.getAttrNo("LiveJPH") > 0
+            ln.LiveJPH := round(ln.OutputOK / simHours, 1)
+        end
+    end
+next
+
+if simHours > 0
+    current.v_LiveJPH := round(totalOK / simHours, 1)
+else
+    current.v_LiveJPH := 0.0
+end
+
+// 2. 更新左侧面板显示字符串变量（供 Display 对象绑定展示）
+if existsObject(current.path + ".v_TxtThroughput")
+    v_TxtThroughput := "Throughput Per Hour:  " + to_str(current.v_LiveJPH)
+end
+if existsObject(current.path + ".v_TxtPointsPerDresser")
+    v_TxtPointsPerDresser := "Points_per_Dresser=" + to_str(current.v_PointsPerDresser)
+end
+if existsObject(current.path + ".v_TxtDressersPerCap")
+    v_TxtDressersPerCap := "Dressers_per_Cap_change=" + to_str(current.v_DressersPerCapChange)
+end
+if existsObject(current.path + ".v_TxtZone1Dresser")
+    v_TxtZone1Dresser := "Zone 1 No Dresser:  " + to_str(current.v_Zone1_Dresser)
+end
+if existsObject(current.path + ".v_TxtZone1Cap")
+    v_TxtZone1Cap := "Zone 1 Cap Changes:  " + to_str(current.v_Zone1_CapChanges)
+end
+if existsObject(current.path + ".v_TxtZone2Dresser")
+    v_TxtZone2Dresser := "Zone 2 No Dressers:  " + to_str(current.v_Zone2_Dresser)
+end
+if existsObject(current.path + ".v_TxtZone2Cap")
+    v_TxtZone2Cap := "Zone 2 Cap Changes:  " + to_str(current.v_Zone2_CapChanges)
+end
+
+// 3. 同步复选框视觉勾选状态
+if existsObject(current.path + ".chk_Run1Shift")
+    chk_Run1Shift.Value     := (current.v_RunMode = "1_Shift")
+end
+if existsObject(current.path + ".chk_Run1Day")
+    chk_Run1Day.Value       := (current.v_RunMode = "1_Day")
+end
+if existsObject(current.path + ".chk_Run3Days")
+    chk_Run3Days.Value      := (current.v_RunMode = "3_Days")
+end
+if existsObject(current.path + ".chk_RunContinuous")
+    chk_RunContinuous.Value := (current.v_RunMode = "Continuous")
+end
+if existsObject(current.path + ".chk_TipDressCapChange")
+    chk_TipDressCapChange.Value := current.v_TipDressActive
+end
+if existsObject(current.path + ".chk_FailureActive")
+    chk_FailureActive.Value     := current.v_FailureActive
+end

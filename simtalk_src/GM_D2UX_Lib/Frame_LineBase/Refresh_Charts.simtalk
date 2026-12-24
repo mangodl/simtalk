@@ -1,0 +1,128 @@
+// =============================================================================
+// Refresh_Charts.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_LineBase.Refresh_Charts
+// 功能: 对标 Magna 样例的 Robots / Stations 资源统计图口径，汇总本线全部机器人与工位
+//       的 9 项状态百分比 (0~100%) 到 tbl_StatRobots / tbl_StatStations：
+//       - Robots:   Working / Setting-up / Waiting / Moving / PoweringUpDown /
+//                   Failed / Blocked / Robot Load / Unload / Tip Dresser / Cap Changer
+//       - Stations: Working / Tooling / Waiting / Blocked / PoweringUpDown /
+//                   Failed / Stopped / Robot Load / Unload / TM Load / Unload
+// 说明: 将 Chart_Robots / Chart_Stations 的输入源指向这两张表并设为堆叠柱状图，
+//       即可 1:1 复刻 Magna 客户样例的 Resource Statistics 图例与风格。
+// =============================================================================
+
+var i, rCol, sCol : integer
+var obj : object
+var icn : string
+var simT : real := 0.0
+if root.EventController /= void
+    simT := root.EventController.SimTime
+end
+
+// 1. 刷新机器人统计表 tbl_StatRobots（行=9类状态，列=各机器人）
+if existsObject(current.path + ".tbl_StatRobots")
+    var tRob : object := str_to_obj(current.path + ".tbl_StatRobots")
+    tRob.delete
+    tRob.ColumnIndex := true
+    tRob.RowIndex    := true
+
+    tRob[0, 1] := "Working"
+    tRob[0, 2] := "Setting-up"
+    tRob[0, 3] := "Waiting"
+    tRob[0, 4] := "Moving"
+    tRob[0, 5] := "PoweringUpDown"
+    tRob[0, 6] := "Failed"
+    tRob[0, 7] := "Blocked"
+    tRob[0, 8] := "Robot Load /Unload"
+    tRob[0, 9] := "Tip Dresser / Cap Changer"
+
+    rCol := 0
+    for i := 1 to current.NumNodes
+        obj := current.Node(i)
+        icn := strToLower(obj.InternalClassName)
+        if icn = "nwroboter" or icn = "pickandplace"
+            rCol += 1
+            tRob[rCol, 0] := obj.Name
+            tRob[rCol, 1] := round(obj.StatWorkingPortion * 100.0, 2)
+            if obj.hasAttribute("StatSetupPortion")
+                tRob[rCol, 2] := round(obj.StatSetupPortion * 100.0, 2)
+            else
+                tRob[rCol, 2] := 0.0
+            end
+            tRob[rCol, 3] := round(obj.StatWaitingPortion * 100.0, 2)
+            if obj.hasAttribute("StatMovingPortion")
+                tRob[rCol, 4] := round(obj.StatMovingPortion * 100.0, 2)
+            else
+                tRob[rCol, 4] := 0.0
+            end
+            if obj.hasAttribute("StatPoweringUpDownPortion")
+                tRob[rCol, 5] := round(obj.StatPoweringUpDownPortion * 100.0, 2)
+            else
+                tRob[rCol, 5] := 0.0
+            end
+            tRob[rCol, 6] := round(obj.StatFailPortion * 100.0, 2)
+            if obj.hasAttribute("StatBlockingPortion")
+                tRob[rCol, 7] := round(obj.StatBlockingPortion * 100.0, 2)
+            else
+                tRob[rCol, 7] := 0.0
+            end
+            tRob[rCol, 8] := 0.0
+            tRob[rCol, 9] := round(obj.StatPausePortion * 100.0, 2)
+        end
+    next
+end
+
+// 2. 刷新工位统计表 tbl_StatStations（行=9类状态，列=各工位）
+if existsObject(current.path + ".tbl_StatStations")
+    var tSt : object := str_to_obj(current.path + ".tbl_StatStations")
+    tSt.delete
+    tSt.ColumnIndex := true
+    tSt.RowIndex    := true
+
+    tSt[0, 1] := "Working"
+    tSt[0, 2] := "Tooling"
+    tSt[0, 3] := "Waiting"
+    tSt[0, 4] := "Blocked"
+    tSt[0, 5] := "PoweringUpDown"
+    tSt[0, 6] := "Failed"
+    tSt[0, 7] := "Stopped"
+    tSt[0, 8] := "Robot Load / Unload"
+    tSt[0, 9] := "TM Load / Unload"
+
+    sCol := 0
+    for i := 1 to current.NumNodes
+        obj := current.Node(i)
+        icn := strToLower(obj.InternalClassName)
+        if icn = "place" or icn = "station" or icn = "singleproc" or icn = "nwassembly" or icn = "assemblystation"
+            sCol += 1
+            tSt[sCol, 0] := obj.Name
+            tSt[sCol, 1] := round(obj.StatWorkingPortion * 100.0, 2)
+            tSt[sCol, 2] := round(obj.StatSetupPortion * 100.0, 2)
+            tSt[sCol, 3] := round(obj.StatWaitingPortion * 100.0, 2)
+            tSt[sCol, 4] := round(obj.StatBlockingPortion * 100.0, 2)
+            if obj.hasAttribute("StatPoweringUpDownPortion")
+                tSt[sCol, 5] := round(obj.StatPoweringUpDownPortion * 100.0, 2)
+            else
+                tSt[sCol, 5] := 0.0
+            end
+            tSt[sCol, 6] := round(obj.StatFailPortion * 100.0, 2)
+            if obj.hasAttribute("StatStoppedPortion")
+                tSt[sCol, 7] := round(obj.StatStoppedPortion * 100.0, 2)
+            else
+                tSt[sCol, 7] := 0.0
+            end
+            // 暂停占比拆分：修磨/换帽停机归入 Stopped 或单独扣除，其余辅助停机记入 Robot/TM Load
+            var tdPct : real := 0.0
+            if simT > 0 and obj.getAttrNo("TipDressTotalTime") > 0
+                tdPct := round((obj.TipDressTotalTime / simT) * 100.0, 2)
+            end
+            var pausePct : real := round(obj.StatPausePortion * 100.0, 2)
+            tSt[sCol, 8] := max(0.0, round(pausePct - tdPct, 2))
+            if obj.hasAttribute("StatUnplannedPortion")
+                tSt[sCol, 9] := round(obj.StatUnplannedPortion * 100.0, 2)
+            else
+                tSt[sCol, 9] := 0.0
+            end
+        end
+    next
+end

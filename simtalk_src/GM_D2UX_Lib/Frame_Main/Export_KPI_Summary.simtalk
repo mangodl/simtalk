@@ -1,37 +1,86 @@
 ﻿// =============================================================================
-// Export_KPI_Summary.simtalk
+// Export_KPI_Summary.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.Frame_Main.Export_KPI_Summary
-// 功能: 在 EndSim 时汇总三条线的有效 JPH、NG 数与涂胶超时报废数到 tbl_KPI
+// 功能: 在 EndSim 时汇总三条线的有效 JPH、NG 数、涂胶报废、Zone 1/2 修磨与换帽次数
+//       及当前工况开关到 tbl_KPI，并同步刷新所有 Magna 风格统计图与 HMI 面板
 // =============================================================================
 
-var simHours : real := EventController.SimTime / 3600.0
+var simHours : real := 0.0
+var ec : object := current.EventController
+if ec = void
+    ec := root.EventController
+end
+if ec /= void
+    simHours := ec.SimTime / 3600.0
+end
+
+// 无论仿真时长是否为 0，先刷新全局统计图与 HMI 显示
+if existsObject(current.path + ".Refresh_GlobalCharts")
+    current.Refresh_GlobalCharts
+end
+if existsObject(current.path + ".UI_RefreshDisplays")
+    current.UI_RefreshDisplays
+end
+
 if simHours <= 0
     print "[WARN] 仿真时长为 0，跳过 KPI 汇总"
     return
 end
 
 tbl_KPI.delete
-tbl_KPI[1, 0] := "Line"
-tbl_KPI[2, 0] := "Mode"
-tbl_KPI[3, 0] := "OutputOK"
-tbl_KPI[4, 0] := "OutputNG"
-tbl_KPI[5, 0] := "GlueScrap"
-tbl_KPI[6, 0] := "Net_JPH"
+tbl_KPI.ColumnIndex := true
+tbl_KPI[1, 0]  := "Line"
+tbl_KPI[2, 0]  := "Mode"
+tbl_KPI[3, 0]  := "OutputOK"
+tbl_KPI[4, 0]  := "OutputNG"
+tbl_KPI[5, 0]  := "GlueScrap"
+tbl_KPI[6, 0]  := "Net_JPH"
+tbl_KPI[7, 0]  := "Zone1_Dress"
+tbl_KPI[8, 0]  := "Zone1_CapChg"
+tbl_KPI[9, 0]  := "Zone2_Dress"
+tbl_KPI[10, 0] := "Zone2_CapChg"
+tbl_KPI[11, 0] := "TipDressOn"
+tbl_KPI[12, 0] := "FailureOn"
+tbl_KPI[13, 0] := "RunMode"
 
-var lines : object[] := [Line_CenterPillar, Line_Pocket, Line_Rocker]
-var i : integer
+var lineNames : string[] := ["Line_CenterPillar", "Line_Pocket", "Line_Rocker"]
+var i, rowIdx : integer
 var ln : object
+var tipOn : boolean := false
+var failOn : boolean := false
+var runMode : string := "Continuous"
 
-for i := 1 to lines.Dim
-    ln := lines[i]
-    if ln /= void
-        tbl_KPI[1, i] := ln.Name
-        tbl_KPI[2, i] := ln.LineMode
-        tbl_KPI[3, i] := ln.OutputOK
-        tbl_KPI[4, i] := ln.OutputNG
-        tbl_KPI[5, i] := ln.OutputGlueScrap
-        tbl_KPI[6, i] := ln.OutputOK / simHours
+if current.getAttrNo("v_TipDressActive") > 0
+    tipOn := current.v_TipDressActive
+end
+if current.getAttrNo("v_FailureActive") > 0
+    failOn := current.v_FailureActive
+end
+if current.getAttrNo("v_RunMode") > 0
+    runMode := current.v_RunMode
+end
+
+rowIdx := 0
+for i := 1 to lineNames.Dim
+    if existsObject(current.path + "." + lineNames[i])
+        ln := str_to_obj(current.path + "." + lineNames[i])
+        rowIdx += 1
+        tbl_KPI[1, rowIdx] := ln.Name
+        tbl_KPI[2, rowIdx] := ln.LineMode
+        tbl_KPI[3, rowIdx] := ln.OutputOK
+        tbl_KPI[4, rowIdx] := ln.OutputNG
+        tbl_KPI[5, rowIdx] := ln.OutputGlueScrap
+        tbl_KPI[6, rowIdx] := round(ln.OutputOK / simHours, 2)
+        if ln.getAttrNo("Zone1_DressCount") > 0
+            tbl_KPI[7, rowIdx]  := ln.Zone1_DressCount
+            tbl_KPI[8, rowIdx]  := ln.Zone1_CapChangeCount
+            tbl_KPI[9, rowIdx]  := ln.Zone2_DressCount
+            tbl_KPI[10, rowIdx] := ln.Zone2_CapChangeCount
+        end
+        tbl_KPI[11, rowIdx] := tipOn
+        tbl_KPI[12, rowIdx] := failOn
+        tbl_KPI[13, rowIdx] := runMode
     end
 next
 
-print "=== GM D2UX 仿真 KPI 汇总完成（统计时长: ", round(simHours, 2), " h） ==="
+print "=== GM D2UX 仿真 KPI 汇总完成（统计时长: ", round(simHours, 2), " h | 模式: ", runMode, "） ==="

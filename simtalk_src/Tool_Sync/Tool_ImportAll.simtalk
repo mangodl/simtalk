@@ -1,8 +1,8 @@
 ﻿// =============================================================================
 // Tool_ImportAll.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
-// 放置位置: .GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ImportAll
-// 功能: 读取 simtalk_src/script_map.csv，通过 FileInterface 将外部 IDE 源码
-//       一键写入 ClassLibrary 中的 Method 对象及 Station 的 method 型自定义属性
+// 放置位置: .GM_D2UX_Lib.Lines_HMI.Frame_Main.Tool_Sync.Tool_ImportAll
+// 功能: 读取 simtalk_src/script_map.csv，将外部 IDE 源码一键写入 ClassLibrary
+//       自动兼容“5 文件夹归类结构 (Lines_HMI/Stations_Weld 等)”与旧平铺路径
 // =============================================================================
 
 if modelFile = ""
@@ -19,8 +19,8 @@ var srcRoot  : string := modelDir + "..\\simtalk_src\\"
 var mapFile  : string := srcRoot + "script_map.csv"
 
 var i, dotPos, okCount, errCount, rowIdx : integer
-var objPath, relPath, fullPath, parentPath, memberName, codeStr, lineStr : string
-var cols : string[]
+var objPath, flatPath, resolvedPath, relPath, fullPath, parentPath, memberName, codeStr, lineStr : string
+var cols, segs : string[]
 var targetMethod, parentObj : object
 var firstLine : boolean
 
@@ -29,7 +29,7 @@ errCount := 0
 
 // 1. 通过 FileInterface 按逗号解析最新 script_map.csv
 fi_Sync.fileName := mapFile
-if fi_Sync.getAttrNo("encoding") > 0
+if fi_Sync.hasAttribute("encoding")
     fi_Sync.encoding := "UTF-8"
 end
 if not fi_Sync.open
@@ -45,7 +45,7 @@ while not fi_Sync.eof
         continue
     end
     cols := splitString(lineStr, ",")
-    if cols.Dim >= 2 and pos("ObjPath", cols[1]) = 0
+    if cols.Dim >= 2 and strLpos("ObjPath", cols[1]) = 0
         rowIdx += 1
         tbl_ScriptMap[1, rowIdx] := cols[1]
         tbl_ScriptMap[2, rowIdx] := cols[2]
@@ -56,7 +56,7 @@ while not fi_Sync.eof
 end
 fi_Sync.close
 
-// 2. 逐行读取 .simtalk 文件并安全注入 .program（全部使用全局 existsObject 防抛错）
+// 2. 逐行读取 .simtalk 文件并安全注入 .program（优先归类路径，自动回退平铺路径）
 for i := 1 to tbl_ScriptMap.YDim
     objPath := tbl_ScriptMap[1, i]
     relPath := tbl_ScriptMap[2, i]
@@ -67,7 +67,7 @@ for i := 1 to tbl_ScriptMap.YDim
 
     fullPath := srcRoot + relPath
     fi_Sync.fileName := fullPath
-    if fi_Sync.getAttrNo("encoding") > 0
+    if fi_Sync.hasAttribute("encoding")
         fi_Sync.encoding := "UTF-8"
     end
     if not fi_Sync.open
@@ -87,35 +87,62 @@ for i := 1 to tbl_ScriptMap.YDim
     end
     fi_Sync.close
 
+    // 构造旧平铺回退路径：兼容 splitString 忽略/保留首空串两种情况
+    flatPath := ""
+    segs := splitString(objPath, ".")
+    if segs.Dim >= 4 and segs[1] = "GM_D2UX_Lib"
+        flatPath := ".GM_D2UX_Lib." + segs[3] + "." + segs[4]
+    elseif segs.Dim >= 5 and segs[2] = "GM_D2UX_Lib"
+        flatPath := ".GM_D2UX_Lib." + segs[4] + "." + segs[5]
+    end
+
     // 情况 A: Frame 内的标准 Method 子对象
+    resolvedPath := ""
     if existsObject(objPath)
-        targetMethod := str_to_obj(objPath)
+        resolvedPath := objPath
+    elseif flatPath /= "" and existsObject(flatPath)
+        resolvedPath := flatPath
+    end
+
+    if resolvedPath /= ""
+        targetMethod := str_to_obj(resolvedPath)
         targetMethod.program := codeStr
-        print "[OK][Method] Imported -> ", objPath
+        print "[OK][Method] Imported -> ", resolvedPath
         okCount += 1
         continue
     end
 
     // 情况 B: Station 等对象上的 method 类型自定义属性（如 St_WeldBase.OnEntrance）
-    dotPos := strRPos(".", objPath)
-    if dotPos > 1
-        parentPath := strCopy(objPath, 1, dotPos - 1)
-        memberName := strCopy(objPath, dotPos + 1, strlen(objPath) - dotPos)
-        if existsObject(parentPath)
-            parentObj := str_to_obj(parentPath)
-            if parentObj.getAttrNo(memberName) > 0
-                v_TmpCode := codeStr
-                var tmpVarObj : object := &v_TmpCode
-                execute(objPath + ".program := " + to_str(tmpVarObj))
-                print "[OK][UDA-Method] Imported -> ", objPath
-                okCount += 1
-                continue
+    var candPaths : string[] := [objPath, flatPath]
+    var cIdx : integer
+    var imported : boolean := false
+    for cIdx := 1 to candPaths.Dim
+        if candPaths[cIdx] = ""
+            continue
+        end
+        dotPos := strRPos(".", candPaths[cIdx])
+        if dotPos > 1
+            parentPath := strCopy(candPaths[cIdx], 1, dotPos - 1)
+            memberName := strCopy(candPaths[cIdx], dotPos + 1, strlen(candPaths[cIdx]) - dotPos)
+            if existsObject(parentPath)
+                parentObj := str_to_obj(parentPath)
+                if parentObj.getAttrNo(memberName) > 0
+                    v_TmpCode := codeStr
+                    var tmpVarObj : object := &v_TmpCode
+                    execute(candPaths[cIdx] + ".program := " + to_str(tmpVarObj))
+                    print "[OK][UDA-Method] Imported -> ", candPaths[cIdx]
+                    okCount += 1
+                    imported := true
+                    exitloop
+                end
             end
         end
-    end
+    next
 
-    print "[ERROR] 模型 ClassLibrary 中未找到目标 Method 或属性: ", objPath
-    errCount += 1
+    if not imported
+        print "[ERROR] 模型 ClassLibrary 中未找到目标 Method 或属性: ", objPath
+        errCount += 1
+    end
 next
 
 print "========================================================"

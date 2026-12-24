@@ -52,6 +52,14 @@ RKR_Slide_Shift,4.0,s,RKR,Rocker ST110A/B_G双工位滑台单次切换时间
 RKR_ST110B_Spots,17,spots,RKR,Rocker ST110B_G 110R1焊点数
 RKR_ST115_Spots,17,spots,RKR,Rocker ST115_R固定枪焊点数
 RKR_ST120_ExtraSpots,4,spots,RKR,Rocker ST120_G末序补焊点数(50点口径启用)
-TipDress_Enabled,0,bool,Maint,阶段二关闭(0)，阶段三开启(1)
-TipDress_Interval,180,spots,Maint,电极帽修磨触发焊点数
+TipDress_Enabled,0,bool,Maint,电极帽修磨与换帽总开关(对应HMI Cap Changer and Tip Dresser On/Off)
+TipDress_Interval,300,spots,Maint,兼容旧键名: 电极帽修磨触发焊点数(优先读取Points_per_Dresser)
+Points_per_Dresser,300,spots,Maint,每修磨一次电极帽的焊点数(对标Magna样例默认300，可在HMI按±10微调)
 TipDress_Duration,20.0,s,Maint,单次电极帽修磨耗时
+Dressers_per_Cap_change,14,times,Maint,每修磨N次触发一次电极帽更换(对标Magna样例默认14，可在HMI按±1微调)
+CapChange_Duration,180.0,s,Maint,单次电极帽更换耗时(含安全门进入与复位，待客户确认)
+CapChange_ZoneStop,1,bool,Maint,换电极帽时是否联动暂停同维护分区(Zone)设备(1=整区暂停，0=仅单工位)
+Failure_Active,0,bool,Maint,设备随机故障总开关(对应HMI Failure Active: 0=理想基准，1=真实故障)
+Shift_Duration_Hours,8.0,h,RunCtrl,单班运行有效时长(Run 1 Shift)
+Day_Duration_Hours,16.0,h,RunCtrl,单日运行有效时长(Run 1 day，默认2班x8h；Run 3 days=3倍)
+PackAndGo_Standalone,0,bool,System,Pack-and-Go独立运行模式(1=跳过外部CSV读写，纯用模型内置参数与HMI)

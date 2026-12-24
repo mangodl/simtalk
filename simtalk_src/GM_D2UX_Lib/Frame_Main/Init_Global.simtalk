@@ -1,23 +1,33 @@
 ﻿// =============================================================================
 // Init_Global.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.Frame_Main.Init_Global
-// 功能: 仿真 Init 时自动加载外部 CSV 参数表（逗号解析），并触发三条产线初始化
+// 功能: 1) 支持 Pack-and-Go 独立运行模式：非独立模式下尝试从外部 CSV 加载最新参数，
+//          找不到文件或处于 Pack-and-Go 模式时静默沿用模型内置 tbl_Params（零报错）
+//       2) 将参数与 HMI 开关/微调变量同步，并复位 Zone 1/2 计数器与实时 JPH
+//       3) 依次触发三条产线初始化（自动应用版本开关、故障开关与工位参数）
 // =============================================================================
 
-var slashPos : integer := strRPos("\\", modelFile)
-if slashPos = 0
-    slashPos := strRPos("/", modelFile)
+var isPackAndGo : boolean := false
+if existsObject(current.path + ".tbl_Params")
+    if tbl_Params.find({0, 1}..{0, *}, "PackAndGo_Standalone")
+        isPackAndGo := (str_to_num(tbl_Params["Value", "PackAndGo_Standalone"]) = 1)
+    end
 end
-var modelDir  : string := strCopy(modelFile, 1, slashPos)
-var paramFile : string := modelDir + "..\\data\\sim_params_default.csv"
-var lineStr : string
-var cols : string[]
-var rowIdx : integer
 
-// 1. 通过 FileInterface 精确解析外部 CSV 到 tbl_Params（保证行列索引零错位）
-if existsObject(current.path + ".Tool_Sync")
+// 1. 开发模式：通过 FileInterface 精确解析外部 CSV 到 tbl_Params（Pack-and-Go 模式下自动跳过）
+if (not isPackAndGo) and modelFile /= "" and existsObject(current.path + ".Tool_Sync")
+    var slashPos : integer := strRPos("\\", modelFile)
+    if slashPos = 0
+        slashPos := strRPos("/", modelFile)
+    end
+    var modelDir  : string := strCopy(modelFile, 1, slashPos)
+    var paramFile : string := modelDir + "..\\data\\sim_params_default.csv"
+    var lineStr : string
+    var cols : string[]
+    var rowIdx : integer
+
     Tool_Sync.fi_Sync.fileName := paramFile
-    if Tool_Sync.fi_Sync.getAttrNo("encoding") > 0
+    if Tool_Sync.fi_Sync.hasAttribute("encoding")
         Tool_Sync.fi_Sync.encoding := "UTF-8"
     end
     if Tool_Sync.fi_Sync.open
@@ -36,7 +46,7 @@ if existsObject(current.path + ".Tool_Sync")
                 continue
             end
             cols := splitString(lineStr, ",")
-            if cols.Dim >= 2 and cols[1] /= "ParamKey"
+            if cols.Dim >= 2 and strLpos("ParamKey", cols[1]) = 0
                 rowIdx += 1
                 tbl_Params[0, rowIdx] := cols[1]
                 tbl_Params[1, rowIdx] := cols[2]
@@ -54,11 +64,69 @@ if existsObject(current.path + ".Tool_Sync")
         Tool_Sync.fi_Sync.close
         print "[Init_Global] 已加载外部参数表 (", rowIdx, " 项): ", paramFile
     else
-        print "[WARN] 未找到外部参数表，沿用模型内已有 tbl_Params 数据: ", paramFile
+        print "[INFO] 未检测到外部 CSV（或处于 Viewer 模式），沿用模型内置 tbl_Params 参数"
     end
 end
 
-// 2. 初始化全局干涉区信号表（ZoneName -> IsLocked: boolean）
+// 2. 将 HMI 控件状态与内置参数表双向对齐（若用户已在 HMI 上点过开关/微调按钮，优先保留 HMI 状态）
+if current.getAttrNo("v_HMIInitialized") <= 0 or (not current.v_HMIInitialized)
+    if tbl_Params.find({0, 1}..{0, *}, "Points_per_Dresser") and current.getAttrNo("v_PointsPerDresser") > 0
+        current.v_PointsPerDresser := str_to_num(tbl_Params["Value", "Points_per_Dresser"])
+    end
+    if tbl_Params.find({0, 1}..{0, *}, "Dressers_per_Cap_change") and current.getAttrNo("v_DressersPerCapChange") > 0
+        current.v_DressersPerCapChange := str_to_num(tbl_Params["Value", "Dressers_per_Cap_change"])
+    end
+    if tbl_Params.find({0, 1}..{0, *}, "TipDress_Enabled") and current.getAttrNo("v_TipDressActive") > 0
+        current.v_TipDressActive := (str_to_num(tbl_Params["Value", "TipDress_Enabled"]) = 1)
+    end
+    if tbl_Params.find({0, 1}..{0, *}, "Failure_Active") and current.getAttrNo("v_FailureActive") > 0
+        current.v_FailureActive := (str_to_num(tbl_Params["Value", "Failure_Active"]) = 1)
+    end
+    if current.getAttrNo("v_HMIInitialized") > 0
+        current.v_HMIInitialized := true
+    end
+else
+    // HMI 已交互过：将最新 HMI 变量回写到 tbl_Params 保持口径一致
+    if current.getAttrNo("v_PointsPerDresser") > 0 and tbl_Params.find({0, 1}..{0, *}, "Points_per_Dresser")
+        tbl_Params["Value", "Points_per_Dresser"] := to_str(current.v_PointsPerDresser)
+    end
+    if current.getAttrNo("v_DressersPerCapChange") > 0 and tbl_Params.find({0, 1}..{0, *}, "Dressers_per_Cap_change")
+        tbl_Params["Value", "Dressers_per_Cap_change"] := to_str(current.v_DressersPerCapChange)
+    end
+    if current.getAttrNo("v_TipDressActive") > 0 and tbl_Params.find({0, 1}..{0, *}, "TipDress_Enabled")
+        if current.v_TipDressActive
+            tbl_Params["Value", "TipDress_Enabled"] := "1"
+        else
+            tbl_Params["Value", "TipDress_Enabled"] := "0"
+        end
+    end
+    if current.getAttrNo("v_FailureActive") > 0 and tbl_Params.find({0, 1}..{0, *}, "Failure_Active")
+        if current.v_FailureActive
+            tbl_Params["Value", "Failure_Active"] := "1"
+        else
+            tbl_Params["Value", "Failure_Active"] := "0"
+        end
+    end
+end
+
+// 3. 复位全局实时 KPI 与 Zone 1 / Zone 2 维护计数器
+if current.getAttrNo("v_LiveJPH") > 0
+    current.v_LiveJPH := 0.0
+end
+if current.getAttrNo("v_Zone1_Dresser") > 0
+    current.v_Zone1_Dresser := 0
+end
+if current.getAttrNo("v_Zone1_CapChanges") > 0
+    current.v_Zone1_CapChanges := 0
+end
+if current.getAttrNo("v_Zone2_Dresser") > 0
+    current.v_Zone2_Dresser := 0
+end
+if current.getAttrNo("v_Zone2_CapChanges") > 0
+    current.v_Zone2_CapChanges := 0
+end
+
+// 4. 初始化全局干涉区信号表（ZoneName -> IsLocked: boolean）
 if existsObject(current.path + ".tbl_InterlockZones")
     tbl_InterlockZones.delete
     tbl_InterlockZones.RowIndex := true
@@ -72,7 +140,7 @@ if existsObject(current.path + ".tbl_InterlockZones")
     tbl_InterlockZones[1, 4] := false
 end
 
-// 3. 依次触发各产线初始化（自动应用版本开关与工位参数）
+// 5. 依次触发各产线初始化（自动应用版本开关、故障开关与工位参数）
 if existsObject(current.path + ".Line_CenterPillar")
     Line_CenterPillar.Init_Line
 end
@@ -83,6 +151,16 @@ if existsObject(current.path + ".Line_Rocker")
     Line_Rocker.Init_Line
 end
 
+// 6. 刷新左侧 Magna 风格 HMI 显示与全局统计表
+if existsObject(current.path + ".Refresh_GlobalCharts")
+    current.Refresh_GlobalCharts
+end
+if existsObject(current.path + ".UI_RefreshDisplays")
+    current.UI_RefreshDisplays
+end
+
 print "[Init_Global] GM D2UX 全局初始化完成 | CP:", tbl_Params["Value", "cfg_CP_Spots"],
       " | PKT:", tbl_Params["Value", "cfg_PKT_Spots"],
-      " | RKR:", tbl_Params["Value", "cfg_RKR_ST120"]
+      " | RKR:", tbl_Params["Value", "cfg_RKR_ST120"],
+      " | TipDress:", current.v_TipDressActive,
+      " | Failure:", current.v_FailureActive

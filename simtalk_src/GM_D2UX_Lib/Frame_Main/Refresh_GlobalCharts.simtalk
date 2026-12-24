@@ -1,0 +1,84 @@
+// =============================================================================
+// Refresh_GlobalCharts.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_Main.Refresh_GlobalCharts
+// 功能: 汇总三条产线 (Center Pillar / Pocket / Rocker) 的全部机器人与工位状态占比，
+//       写入顶层 tbl_StatRobots 与 tbl_StatStations，供左侧 Robots / Stations 按钮
+//       一键弹出与 Magna 样例完全一致的 9 项状态堆叠柱状图 (Resource Statistics)
+// =============================================================================
+
+var lineNames : string[] := ["Line_CenterPillar", "Line_Pocket", "Line_Rocker"]
+var lineTags  : string[] := ["CP_", "PKT_", "RKR_"]
+var li, colIdx, dstCol, rowIdx : integer
+var ln, srcTbl : object
+
+// 1. 先触发各子产线刷新各自的统计表
+for li := 1 to lineNames.Dim
+    if existsObject(current.path + "." + lineNames[li])
+        ln := str_to_obj(current.path + "." + lineNames[li])
+        if existsObject(ln.path + ".Refresh_Charts")
+            ln.Refresh_Charts
+        end
+    end
+next
+
+// 2. 合并全部机器人统计 -> Frame_Main.tbl_StatRobots
+if existsObject(current.path + ".tbl_StatRobots")
+    tbl_StatRobots.delete
+    tbl_StatRobots.ColumnIndex := true
+    tbl_StatRobots.RowIndex    := true
+
+    tbl_StatRobots[0, 1] := "Working"
+    tbl_StatRobots[0, 2] := "Setting-up"
+    tbl_StatRobots[0, 3] := "Waiting"
+    tbl_StatRobots[0, 4] := "Moving"
+    tbl_StatRobots[0, 5] := "PoweringUpDown"
+    tbl_StatRobots[0, 6] := "Failed"
+    tbl_StatRobots[0, 7] := "Blocked"
+    tbl_StatRobots[0, 8] := "Robot Load /Unload"
+    tbl_StatRobots[0, 9] := "Tip Dresser / Cap Changer"
+
+    dstCol := 0
+    for li := 1 to lineNames.Dim
+        if existsObject(current.path + "." + lineNames[li] + ".tbl_StatRobots")
+            srcTbl := str_to_obj(current.path + "." + lineNames[li] + ".tbl_StatRobots")
+            for colIdx := 1 to srcTbl.XDim
+                dstCol += 1
+                tbl_StatRobots[dstCol, 0] := lineTags[li] + to_str(srcTbl[colIdx, 0])
+                for rowIdx := 1 to 9
+                    tbl_StatRobots[dstCol, rowIdx] := srcTbl[colIdx, rowIdx]
+                next
+            next
+        end
+    next
+end
+
+// 3. 合并全部工位统计 -> Frame_Main.tbl_StatStations
+if existsObject(current.path + ".tbl_StatStations")
+    tbl_StatStations.delete
+    tbl_StatStations.ColumnIndex := true
+    tbl_StatStations.RowIndex    := true
+
+    tbl_StatStations[0, 1] := "Working"
+    tbl_StatStations[0, 2] := "Tooling"
+    tbl_StatStations[0, 3] := "Waiting"
+    tbl_StatStations[0, 4] := "Blocked"
+    tbl_StatStations[0, 5] := "PoweringUpDown"
+    tbl_StatStations[0, 6] := "Failed"
+    tbl_StatStations[0, 7] := "Stopped"
+    tbl_StatStations[0, 8] := "Robot Load / Unload"
+    tbl_StatStations[0, 9] := "TM Load / Unload"
+
+    dstCol := 0
+    for li := 1 to lineNames.Dim
+        if existsObject(current.path + "." + lineNames[li] + ".tbl_StatStations")
+            srcTbl := str_to_obj(current.path + "." + lineNames[li] + ".tbl_StatStations")
+            for colIdx := 1 to srcTbl.XDim
+                dstCol += 1
+                tbl_StatStations[dstCol, 0] := lineTags[li] + to_str(srcTbl[colIdx, 0])
+                for rowIdx := 1 to 9
+                    tbl_StatStations[dstCol, rowIdx] := srcTbl[colIdx, rowIdx]
+                next
+            next
+        end
+    next
+end

@@ -1,0 +1,229 @@
+// =============================================================================
+// HMI_Dispatch.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_Main.HMI_Dispatch
+// 功能: 对标 Magna 客户样例左侧 HMI 控制面板的完整交互逻辑：
+//       - START / RESET 启停与复位
+//       - Robots / Stations / TM1~TM4 一键弹出统计图表窗口
+//       - Run 1 Shift / Run 1 day / Run 3 days / Run Continuous 互斥单选与时长设置
+//       - Cap Changer and Tip Dresser On/Off 与 Failure Active 实时工况开关
+//       - Points_per_Dresser (±10) 与 Dressers_per_Cap_change (±1) 交互微调
+// =============================================================================
+
+param action : string
+
+var ec : object := current.EventController
+if ec = void
+    ec := root.EventController
+end
+
+var shiftH : real := 8.0
+var dayH   : real := 16.0
+if existsObject(current.path + ".tbl_Params")
+    if tbl_Params.find({0, 1}..{0, *}, "Shift_Duration_Hours")
+        shiftH := str_to_num(tbl_Params["Value", "Shift_Duration_Hours"])
+    end
+    if tbl_Params.find({0, 1}..{0, *}, "Day_Duration_Hours")
+        dayH := str_to_num(tbl_Params["Value", "Day_Duration_Hours"])
+    end
+end
+
+// 标记用户已通过 HMI 交互，避免 Init_Global 用旧 CSV 覆盖用户的界面调整
+if current.getAttrNo("v_HMIInitialized") > 0
+    current.v_HMIInitialized := true
+end
+
+// -----------------------------------------------------------------------------
+// 1. 仿真启停与复位 (START / RESET)
+// -----------------------------------------------------------------------------
+if action = "btn_Start" or action = "START"
+    if ec /= void
+        if ec.IsRunning
+            ec.stop
+        else
+            ec.start
+        end
+    end
+    return
+
+elseif action = "btn_Reset" or action = "RESET"
+    if ec /= void
+        ec.reset
+    end
+    if current.getAttrNo("v_LiveJPH") > 0
+        current.v_LiveJPH := 0.0
+    end
+    if current.getAttrNo("v_Zone1_Dresser") > 0
+        current.v_Zone1_Dresser := 0
+        current.v_Zone1_CapChanges := 0
+        current.v_Zone2_Dresser := 0
+        current.v_Zone2_CapChanges := 0
+    end
+    if existsObject(current.path + ".UI_RefreshDisplays")
+        current.UI_RefreshDisplays
+    end
+    return
+
+// -----------------------------------------------------------------------------
+// 2. 一键打开统计图表 (Robots / Stations / TM1~TM4)
+// -----------------------------------------------------------------------------
+elseif action = "btn_Robots" or action = "OPEN_CHART_ROBOTS"
+    if existsObject(current.path + ".Refresh_GlobalCharts")
+        current.Refresh_GlobalCharts
+    end
+    if existsObject(current.path + ".Chart_Robots")
+        var cRob : object := str_to_obj(current.path + ".Chart_Robots")
+        if cRob.hasAttribute("Active")
+            cRob.Active := true
+        else
+            cRob.openDialog
+        end
+    elseif existsObject(current.path + ".tbl_StatRobots")
+        tbl_StatRobots.openDialog
+    end
+    return
+
+elseif action = "btn_Stations" or action = "OPEN_CHART_STATIONS"
+    if existsObject(current.path + ".Refresh_GlobalCharts")
+        current.Refresh_GlobalCharts
+    end
+    if existsObject(current.path + ".Chart_Stations")
+        var cSt : object := str_to_obj(current.path + ".Chart_Stations")
+        if cSt.hasAttribute("Active")
+            cSt.Active := true
+        else
+            cSt.openDialog
+        end
+    elseif existsObject(current.path + ".tbl_StatStations")
+        tbl_StatStations.openDialog
+    end
+    return
+
+elseif action = "btn_TM1" or action = "btn_TM2" or action = "btn_TM3" or action = "btn_TM4"
+    var tmTag : string := strCopy(action, 5, 3)   // "TM1" .. "TM4"
+    var wcPath : string := current.path + ".WorkerChart_" + tmTag
+    if existsObject(wcPath)
+        var wc : object := str_to_obj(wcPath)
+        if wc.hasAttribute("Active")
+            wc.Active := true
+        else
+            wc.openDialog
+        end
+    else
+        print "[HMI] 提示：请将工具箱的 WorkerChart 拖入 Frame_Main 并命名为 WorkerChart_", tmTag, "，绑定到操作员池 ", tmTag
+    end
+    return
+
+// -----------------------------------------------------------------------------
+// 3. 仿真时长互斥单选组 (Run 1 Shift / Run 1 day / Run 3 days / Run Continuous)
+// -----------------------------------------------------------------------------
+elseif action = "chk_Run1Shift" or action = "chk_Run1Day" or action = "chk_Run3Days" or action = "chk_RunContinuous"
+    if action = "chk_Run1Shift"
+        current.v_RunMode := "1_Shift"
+        if ec /= void
+            ec.End := shiftH * 3600.0
+        end
+    elseif action = "chk_Run1Day"
+        current.v_RunMode := "1_Day"
+        if ec /= void
+            ec.End := dayH * 3600.0
+        end
+    elseif action = "chk_Run3Days"
+        current.v_RunMode := "3_Days"
+        if ec /= void
+            ec.End := dayH * 3.0 * 3600.0
+        end
+    else
+        current.v_RunMode := "Continuous"
+        if ec /= void
+            // 999 天等效连续运行（兼容全版本 EventController.End time 类型）
+            ec.End := 999.0 * 86400.0
+        end
+    end
+
+// -----------------------------------------------------------------------------
+// 4. 工艺维护与故障实时开关 (Cap Changer & Tip Dresser / Failure Active)
+// -----------------------------------------------------------------------------
+elseif action = "chk_TipDressCapChange"
+    if existsObject(current.path + ".chk_TipDressCapChange")
+        var chkTD : object := str_to_obj(current.path + ".chk_TipDressCapChange")
+        current.v_TipDressActive := chkTD.Value
+    else
+        current.v_TipDressActive := not current.v_TipDressActive
+    end
+    if existsObject(current.path + ".tbl_Params") and tbl_Params.find({0, 1}..{0, *}, "TipDress_Enabled")
+        if current.v_TipDressActive
+            tbl_Params["Value", "TipDress_Enabled"] := "1"
+        else
+            tbl_Params["Value", "TipDress_Enabled"] := "0"
+        end
+    end
+
+elseif action = "chk_FailureActive"
+    if existsObject(current.path + ".chk_FailureActive")
+        var chkF : object := str_to_obj(current.path + ".chk_FailureActive")
+        current.v_FailureActive := chkF.Value
+    else
+        current.v_FailureActive := not current.v_FailureActive
+    end
+    if existsObject(current.path + ".tbl_Params") and tbl_Params.find({0, 1}..{0, *}, "Failure_Active")
+        if current.v_FailureActive
+            tbl_Params["Value", "Failure_Active"] := "1"
+        else
+            tbl_Params["Value", "Failure_Active"] := "0"
+        end
+    end
+    // 立即同步生效到三条产线所有带故障配置的工位与机器人
+    var lineNames : string[] := ["Line_CenterPillar", "Line_Pocket", "Line_Rocker"]
+    var li, ni, fi : integer
+    var lnObj, subObj, fList : object
+    for li := 1 to lineNames.Dim
+        if existsObject(current.path + "." + lineNames[li])
+            lnObj := str_to_obj(current.path + "." + lineNames[li])
+            for ni := 1 to lnObj.NumNodes
+                subObj := lnObj.Node(ni)
+                if subObj.hasAttribute("Failures")
+                    fList := subObj.Failures
+                    if fList /= void and fList.hasAttribute("Dim")
+                        for fi := 1 to fList.Dim
+                            if fList[fi] /= void and fList[fi].hasAttribute("Active")
+                                fList[fi].Active := current.v_FailureActive
+                            end
+                        next
+                    end
+                end
+            next
+        end
+    next
+
+// -----------------------------------------------------------------------------
+// 5. 修磨与换帽参数微调按钮 (+10 / -10 / +1 / -1) — 适配 Pack-and-Go Viewer
+// -----------------------------------------------------------------------------
+elseif action = "btn_PointsPlus10"
+    current.v_PointsPerDresser += 10
+    if existsObject(current.path + ".tbl_Params") and tbl_Params.find({0, 1}..{0, *}, "Points_per_Dresser")
+        tbl_Params["Value", "Points_per_Dresser"] := to_str(current.v_PointsPerDresser)
+    end
+
+elseif action = "btn_PointsMinus10"
+    current.v_PointsPerDresser := max(10, current.v_PointsPerDresser - 10)
+    if existsObject(current.path + ".tbl_Params") and tbl_Params.find({0, 1}..{0, *}, "Points_per_Dresser")
+        tbl_Params["Value", "Points_per_Dresser"] := to_str(current.v_PointsPerDresser)
+    end
+
+elseif action = "btn_DressersPlus1"
+    current.v_DressersPerCapChange += 1
+    if existsObject(current.path + ".tbl_Params") and tbl_Params.find({0, 1}..{0, *}, "Dressers_per_Cap_change")
+        tbl_Params["Value", "Dressers_per_Cap_change"] := to_str(current.v_DressersPerCapChange)
+    end
+
+elseif action = "btn_DressersMinus1"
+    current.v_DressersPerCapChange := max(1, current.v_DressersPerCapChange - 1)
+    if existsObject(current.path + ".tbl_Params") and tbl_Params.find({0, 1}..{0, *}, "Dressers_per_Cap_change")
+        tbl_Params["Value", "Dressers_per_Cap_change"] := to_str(current.v_DressersPerCapChange)
+    end
+end
+
+// 统一刷新左侧面板全部文本与复选框状态
+if existsObject(current.path + ".UI_RefreshDisplays")
+    current.UI_RefreshDisplays
+end

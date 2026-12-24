@@ -1,8 +1,12 @@
 ﻿// =============================================================================
-// OnExit.simtalk
+// OnExit.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.St_WeldBase.OnExit
-// 功能: 工位出站释放干涉区互斥锁 + 累计焊点数并在阶段三触发电极帽修磨(Tip Dress)
-// 使用: 挂载到 St_WeldBase 的 ExitCtrl（勾选 Rear / 常规出站）
+// 功能: 1) 工位出站放行并释放干涉区互斥锁
+//       2) 对标 Magna 样例实现双层电极帽管理：
+//          - 累计焊点达到 Points_per_Dresser 触发修磨 (Tip Dress)
+//          - 累计修磨达到 Dressers_per_Cap_change 触发换帽 (Cap Change)
+//          - 按安全分区 (Zone 1 / Zone 2) 实时累计修磨与换帽次数并支持整区联动停机
+// 使用: 挂载到 St_WeldBase 的 ExitCtrl（常规出站）
 // =============================================================================
 
 var zone : string := ?.InterlockZone
@@ -14,19 +18,132 @@ var pTbl : object := root.tbl_Params
 
 // 2. 释放干涉区互斥锁
 if zone /= "" and zTbl /= void
-    zTbl[1, zone] := false
+    if zTbl.find({0, 1}..{0, *}, zone)
+        zTbl[1, zone] := false
+    end
 end
 
-// 3. 电极帽修磨计数（阶段二 TipDress_Enabled=0 跳过，阶段三置 1 生效）
-if str_to_num(pTbl["Value", "TipDress_Enabled"]) = 1 and ?.SpotCount > 0
-    ?.TipSpotCounter += ?.SpotCount
-    var tdInterval : integer := str_to_num(pTbl["Value", "TipDress_Interval"])
-    var tdDuration : real    := str_to_num(pTbl["Value", "TipDress_Duration"])
+// 3. 双层电极帽管理（修磨 Tip Dress + 换帽 Cap Change）
+var isTipActive : boolean := false
+if root.getAttrNo("v_TipDressActive") > 0
+    isTipActive := root.v_TipDressActive
+elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "TipDress_Enabled")
+    isTipActive := (str_to_num(pTbl["Value", "TipDress_Enabled"]) = 1)
+end
 
-    if ?.TipSpotCounter >= tdInterval
+if isTipActive and ?.SpotCount > 0
+    // 3.1 读取当前生效的 Points_per_Dresser 与 Dressers_per_Cap_change（优先读 HMI 实时变量）
+    var ptsPerDress : integer := 300
+    var dressPerCap : integer := 14
+    var tdDuration  : real    := 20.0
+    var capDuration : real    := 180.0
+    var zoneStop    : boolean := true
+
+    if root.getAttrNo("v_PointsPerDresser") > 0 and root.v_PointsPerDresser > 0
+        ptsPerDress := root.v_PointsPerDresser
+    elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "Points_per_Dresser")
+        ptsPerDress := str_to_num(pTbl["Value", "Points_per_Dresser"])
+    elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "TipDress_Interval")
+        ptsPerDress := str_to_num(pTbl["Value", "TipDress_Interval"])
+    end
+
+    if root.getAttrNo("v_DressersPerCapChange") > 0 and root.v_DressersPerCapChange > 0
+        dressPerCap := root.v_DressersPerCapChange
+    elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "Dressers_per_Cap_change")
+        dressPerCap := str_to_num(pTbl["Value", "Dressers_per_Cap_change"])
+    end
+
+    if pTbl /= void and pTbl.find({0, 1}..{0, *}, "TipDress_Duration")
+        tdDuration := str_to_num(pTbl["Value", "TipDress_Duration"])
+    end
+    if pTbl /= void and pTbl.find({0, 1}..{0, *}, "CapChange_Duration")
+        capDuration := str_to_num(pTbl["Value", "CapChange_Duration"])
+    end
+    if pTbl /= void and pTbl.find({0, 1}..{0, *}, "CapChange_ZoneStop")
+        zoneStop := (str_to_num(pTbl["Value", "CapChange_ZoneStop"]) = 1)
+    end
+
+    // 3.2 累计焊点数并判断是否触发修磨 / 换帽
+    ?.TipSpotCounter += ?.SpotCount
+
+    if ?.TipSpotCounter >= ptsPerDress
         ?.TipSpotCounter := 0
+
+        var dZone : string := "Zone 1"
+        if ?.getAttrNo("DresserZone") > 0 and ?.DresserZone /= ""
+            dZone := ?.DresserZone
+        end
+
+        var isCapChange : boolean := false
+        if ?.getAttrNo("TipDressCounter") > 0
+            ?.TipDressCounter += 1
+            if ?.getAttrNo("TotalDressCount") > 0
+                ?.TotalDressCount += 1
+            end
+            if ?.TipDressCounter >= dressPerCap
+                ?.TipDressCounter := 0
+                isCapChange := true
+                if ?.getAttrNo("TotalCapChangeCount") > 0
+                    ?.TotalCapChangeCount += 1
+                end
+            end
+        end
+
+        // 3.3 累计所在产线及顶层 Zone 1 / Zone 2 统计计数
+        var lineFrame : object := ?.location
+        if dZone = "Zone 2"
+            if lineFrame /= void and lineFrame.getAttrNo("Zone2_DressCount") > 0
+                lineFrame.Zone2_DressCount += 1
+                if isCapChange
+                    lineFrame.Zone2_CapChangeCount += 1
+                end
+            end
+            if root.getAttrNo("v_Zone2_Dresser") > 0
+                root.v_Zone2_Dresser += 1
+                if isCapChange and root.getAttrNo("v_Zone2_CapChanges") > 0
+                    root.v_Zone2_CapChanges += 1
+                end
+            end
+        else
+            if lineFrame /= void and lineFrame.getAttrNo("Zone1_DressCount") > 0
+                lineFrame.Zone1_DressCount += 1
+                if isCapChange
+                    lineFrame.Zone1_CapChangeCount += 1
+                end
+            end
+            if root.getAttrNo("v_Zone1_Dresser") > 0
+                root.v_Zone1_Dresser += 1
+                if isCapChange and root.getAttrNo("v_Zone1_CapChanges") > 0
+                    root.v_Zone1_CapChanges += 1
+                end
+            end
+        end
+
+        // 实时刷新左侧 HMI 分区计数显示
+        if existsObject(root.path + ".UI_RefreshDisplays")
+            root.UI_RefreshDisplays
+        end
+
+        // 3.4 执行暂停停机（修磨单工位暂停；换帽支持按分区联动暂停）
+        var pauseDur : real := tdDuration
+        if isCapChange
+            pauseDur := capDuration
+        end
+
+        if isCapChange and zoneStop and lineFrame /= void and existsObject(lineFrame.path + ".PauseZone")
+            lineFrame.PauseZone(dZone, true, ?)
+        end
+
         ?.Paused := true
-        wait tdDuration
+        wait pauseDur
         ?.Paused := false
+
+        if ?.getAttrNo("TipDressTotalTime") > 0
+            ?.TipDressTotalTime += pauseDur
+        end
+
+        if isCapChange and zoneStop and lineFrame /= void and existsObject(lineFrame.path + ".PauseZone")
+            lineFrame.PauseZone(dZone, false, ?)
+        end
     end
 end

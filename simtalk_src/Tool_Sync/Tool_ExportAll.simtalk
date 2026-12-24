@@ -1,7 +1,8 @@
 ﻿// =============================================================================
 // Tool_ExportAll.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
-// 放置位置: .GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ExportAll
+// 放置位置: .GM_D2UX_Lib.Lines_HMI.Frame_Main.Tool_Sync.Tool_ExportAll
 // 功能: 将模型 ClassLibrary 中 Method / method 型自定义属性的源码反向导出到本地备份
+//       自动兼容“5 文件夹归类结构”与旧平铺路径
 // =============================================================================
 
 if modelFile = ""
@@ -16,9 +17,11 @@ end
 var modelDir : string := strCopy(modelFile, 1, slashPos)
 var srcRoot  : string := modelDir + "..\\simtalk_src\\"
 
-var i, dotPos, okCount : integer
-var objPath, relPath, fullPath, parentPath, memberName, codeStr : string
+var i, cIdx, dotPos, okCount : integer
+var objPath, flatPath, resolvedPath, relPath, fullPath, parentPath, memberName, codeStr : string
+var segs : string[]
 var targetMethod, parentObj : object
+var found : boolean
 
 okCount := 0
 
@@ -30,42 +33,68 @@ for i := 1 to tbl_ScriptMap.YDim
         continue
     end
 
+    flatPath := ""
+    segs := splitString(objPath, ".")
+    if segs.Dim >= 4 and segs[1] = "GM_D2UX_Lib"
+        flatPath := ".GM_D2UX_Lib." + segs[3] + "." + segs[4]
+    elseif segs.Dim >= 5 and segs[2] = "GM_D2UX_Lib"
+        flatPath := ".GM_D2UX_Lib." + segs[4] + "." + segs[5]
+    end
+
     codeStr := ""
+    found := false
+    resolvedPath := ""
+
     if existsObject(objPath)
-        targetMethod := str_to_obj(objPath)
+        resolvedPath := objPath
+    elseif flatPath /= "" and existsObject(flatPath)
+        resolvedPath := flatPath
+    end
+
+    if resolvedPath /= ""
+        targetMethod := str_to_obj(resolvedPath)
         codeStr := targetMethod.program
+        found := true
     else
-        dotPos := strRPos(".", objPath)
-        if dotPos > 1
-            parentPath := strCopy(objPath, 1, dotPos - 1)
-            memberName := strCopy(objPath, dotPos + 1, strlen(objPath) - dotPos)
-            if existsObject(parentPath)
-                parentObj := str_to_obj(parentPath)
-                if parentObj.getAttrNo(memberName) > 0
-                    var tmpVarObj : object := &v_TmpCode
-                    execute(to_str(tmpVarObj) + " := " + objPath + ".program")
-                    codeStr := v_TmpCode
-                else
-                    print "[WARN] 未找到属性，跳过导出: ", objPath
-                    continue
-                end
-            else
-                print "[WARN] 未找到父对象，跳过导出: ", parentPath
+        var candPaths : string[] := [objPath, flatPath]
+        for cIdx := 1 to candPaths.Dim
+            if candPaths[cIdx] = ""
                 continue
             end
-        end
+            dotPos := strRPos(".", candPaths[cIdx])
+            if dotPos > 1
+                parentPath := strCopy(candPaths[cIdx], 1, dotPos - 1)
+                memberName := strCopy(candPaths[cIdx], dotPos + 1, strlen(candPaths[cIdx]) - dotPos)
+                if existsObject(parentPath)
+                    parentObj := str_to_obj(parentPath)
+                    if parentObj.getAttrNo(memberName) > 0
+                        var tmpVarObj : object := &v_TmpCode
+                        execute(to_str(tmpVarObj) + " := " + candPaths[cIdx] + ".program")
+                        codeStr := v_TmpCode
+                        resolvedPath := candPaths[cIdx]
+                        found := true
+                        exitloop
+                    end
+                end
+            end
+        next
+    end
+
+    if not found
+        print "[WARN] 未找到目标方法，跳过导出: ", objPath
+        continue
     end
 
     fullPath := srcRoot + relPath
     fi_Sync.fileName := fullPath
     fi_Sync.remove
-    if fi_Sync.getAttrNo("encoding") > 0
+    if fi_Sync.hasAttribute("encoding")
         fi_Sync.encoding := "UTF-8"
     end
     if fi_Sync.open
         fi_Sync.writeLine(codeStr)
         fi_Sync.close
-        print "[EXPORT] ", objPath, " -> ", relPath
+        print "[EXPORT] ", resolvedPath, " -> ", relPath
         okCount += 1
     else
         print "[ERROR] 无法写入文件: ", fullPath

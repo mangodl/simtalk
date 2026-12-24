@@ -1,12 +1,18 @@
 ﻿ObjPath,FilePath,Description
-.GM_D2UX_Lib.Frame_Main.Init_Global,GM_D2UX_Lib/Frame_Main/Init_Global.simtalk,全局初始化与参数CSV加载
-.GM_D2UX_Lib.Frame_Main.Export_KPI_Summary,GM_D2UX_Lib/Frame_Main/Export_KPI_Summary.simtalk,三条线KPI与JPH自动汇总
-.GM_D2UX_Lib.Frame_LineBase.Init_Line,GM_D2UX_Lib/Frame_LineBase/Init_Line.simtalk,产线通用反射读表注入参数
-.GM_D2UX_Lib.Frame_LineBase.Reset_Line,GM_D2UX_Lib/Frame_LineBase/Reset_Line.simtalk,产线通用计数器与状态重置
-.GM_D2UX_Lib.St_WeldBase.OnEntrance,GM_D2UX_Lib/St_WeldBase/OnEntrance.simtalk,工位进站：干涉区互斥申请
-.GM_D2UX_Lib.St_WeldBase.OnExit,GM_D2UX_Lib/St_WeldBase/OnExit.simtalk,工位出站：释放干涉区+电极帽修磨计数
-.GM_D2UX_Lib.St_Turntable_180.TryRotate,GM_D2UX_Lib/St_Turntable_180/TryRotate.simtalk,Pocket 180度转台集中式PLC互锁调度
-.GM_D2UX_Lib.St_SlideTable_2Pos.TryShift,GM_D2UX_Lib/St_SlideTable_2Pos/TryShift.simtalk,Rocker ST110A/B_G双工位滑台互锁调度
-.GM_D2UX_Lib.Frame_Pocket.OnVisionCheck_ST118,GM_D2UX_Lib/Frame_Pocket/OnVisionCheck_ST118.simtalk,Pocket ST118_I视觉检测NG判定与DUMP分流
-.GM_D2UX_Lib.Frame_Rocker.OnSealerExit_ST008,GM_D2UX_Lib/Frame_Rocker/OnSealerExit_ST008.simtalk,Rocker ST008_A涂胶出口打时间戳
-.GM_D2UX_Lib.Frame_Rocker.CheckGlueOpenTime_ST110B,GM_D2UX_Lib/Frame_Rocker/CheckGlueOpenTime_ST110B.simtalk,Rocker ST110B_G涂胶OpenTime超时校验
+.GM_D2UX_Lib.Lines_HMI.Frame_Main.Init_Global,GM_D2UX_Lib/Frame_Main/Init_Global.simtalk,全局初始化与参数加载(支持Pack-and-Go独立模式)
+.GM_D2UX_Lib.Lines_HMI.Frame_Main.Export_KPI_Summary,GM_D2UX_Lib/Frame_Main/Export_KPI_Summary.simtalk,三条线KPI/JPH与Zone修磨换帽自动汇总
+.GM_D2UX_Lib.Lines_HMI.Frame_Main.HMI_OnAction,GM_D2UX_Lib/Frame_Main/HMI_OnAction.simtalk,Magna风格HMI按钮与复选框统一回调入口
+.GM_D2UX_Lib.Lines_HMI.Frame_Main.HMI_Dispatch,GM_D2UX_Lib/Frame_Main/HMI_Dispatch.simtalk,Magna风格HMI完整交互调度(启停/图表/时长/工况/参数微调)
+.GM_D2UX_Lib.Lines_HMI.Frame_Main.UI_RefreshDisplays,GM_D2UX_Lib/Frame_Main/UI_RefreshDisplays.simtalk,实时刷新左侧HMI看板JPH/参数文本/Zone计数与复选框状态
+.GM_D2UX_Lib.Lines_HMI.Frame_Main.Refresh_GlobalCharts,GM_D2UX_Lib/Frame_Main/Refresh_GlobalCharts.simtalk,汇总三条线机器人与工位9项状态占比到全局图表数据表
+.GM_D2UX_Lib.Lines_HMI.Frame_LineBase.Init_Line,GM_D2UX_Lib/Frame_LineBase/Init_Line.simtalk,产线通用反射读表注入参数与故障开关同步
+.GM_D2UX_Lib.Lines_HMI.Frame_LineBase.Reset_Line,GM_D2UX_Lib/Frame_LineBase/Reset_Line.simtalk,产线通用计数器/Zone修磨换帽与状态重置
+.GM_D2UX_Lib.Lines_HMI.Frame_LineBase.PauseZone,GM_D2UX_Lib/Frame_LineBase/PauseZone.simtalk,换电极帽(Cap Change)按维护分区(Zone)联动暂停/恢复
+.GM_D2UX_Lib.Lines_HMI.Frame_LineBase.Refresh_Charts,GM_D2UX_Lib/Frame_LineBase/Refresh_Charts.simtalk,采集本线机器人与工位9项状态百分比(对标Magna统计图)
+.GM_D2UX_Lib.Stations_Weld.St_WeldBase.OnEntrance,GM_D2UX_Lib/St_WeldBase/OnEntrance.simtalk,工位进站：干涉区互斥申请
+.GM_D2UX_Lib.Stations_Weld.St_WeldBase.OnExit,GM_D2UX_Lib/St_WeldBase/OnExit.simtalk,工位出站：释放干涉区+双层修磨/换帽与Zone计数
+.GM_D2UX_Lib.Stations_Weld.St_Turntable_180.TryRotate,GM_D2UX_Lib/St_Turntable_180/TryRotate.simtalk,Pocket 180度转台集中式PLC互锁调度
+.GM_D2UX_Lib.Stations_Weld.St_SlideTable_2Pos.TryShift,GM_D2UX_Lib/St_SlideTable_2Pos/TryShift.simtalk,Rocker ST110A/B_G双工位滑台互锁调度
+.GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnVisionCheck_ST118,GM_D2UX_Lib/Frame_Pocket/OnVisionCheck_ST118.simtalk,Pocket ST118_I视觉检测NG判定与DUMP分流
+.GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnSealerExit_ST008,GM_D2UX_Lib/Frame_Rocker/OnSealerExit_ST008.simtalk,Rocker ST008_A涂胶出口打时间戳
+.GM_D2UX_Lib.Lines_HMI.Frame_Rocker.CheckGlueOpenTime_ST110B,GM_D2UX_Lib/Frame_Rocker/CheckGlueOpenTime_ST110B.simtalk,Rocker ST110B_G涂胶OpenTime超时校验

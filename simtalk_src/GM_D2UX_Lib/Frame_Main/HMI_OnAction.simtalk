@@ -1,0 +1,16 @@
+// =============================================================================
+// HMI_OnAction.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Frame_Main.HMI_OnAction
+// 功能: Magna 风格左侧面板所有 Button 与 Checkbox 的统一无参回调入口
+//       自动根据触发控件名称 (? .Name) 路由到 HMI_Dispatch 执行对应动作
+// =============================================================================
+
+if ? = void
+    print "[HMI_OnAction] 请通过界面按钮/复选框触发，或直接调用 HMI_Dispatch(\"ACTION\")"
+    return
+end
+
+var ctrlName : string := ?.Name
+if existsObject(current.path + ".HMI_Dispatch")
+    current.HMI_Dispatch(ctrlName)
+end

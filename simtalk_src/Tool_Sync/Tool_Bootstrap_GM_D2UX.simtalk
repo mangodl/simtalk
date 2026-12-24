@@ -1,16 +1,16 @@
 ﻿// =============================================================================
 // Tool_Bootstrap_GM_D2UX.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
-// 用途: 通过遍历 ClassLibrary (basis) 的语言无关属性 InternalClassName 自动定位基础类，
-//       一键构建 GM D2UX 全部 14 个类、自定义属性、Tool_Sync，并自动导入全部 11 个业务脚本！
-//
-// 使用方法（首次仅需 30 秒）:
-//   1. 新建空模型并保存到 <repo>/model/GM_D2UX_Main.spp
-//   2. 在类库根节点 (Basis) 右键 -> 新建 -> 文件夹，命名为 GM_D2UX_Lib
-//   3. 任意位置新建一个临时方法，全选粘贴本文件代码并按 F5 运行
-//   4. 看到控制台打印“一键搭建完成”后，删除该临时方法即可
+// 用途: 通过遍历 ClassLibrary (basis) 自动定位核心类与 UI 类，幂等一键构建/修复：
+//       - 支持对标 Magna 样例的 5 文件夹类库归类结构（自动识别并兼容旧平铺位置）：
+//           .GM_D2UX_Lib.MUs            (MU_PartBase / CP / PKT / RKR / MU_RackBox)
+//           .GM_D2UX_Lib.Stations_Weld  (St_WeldBase / St_Turntable_180 / St_SlideTable_2Pos)
+//           .GM_D2UX_Lib.Buffers_Racks  (Rack_Kanban)
+//           .GM_D2UX_Lib.Resources      (Rob_Fanuc210F / Op_LineWorker / Veh_Forklift)
+//           .GM_D2UX_Lib.Lines_HMI      (Frame_LineBase / CP_Side / Pocket / Rocker / Frame_Main)
+//       - 左侧 Magna 风格纯白 HMI 面板 (x=50..420) 与右侧后台收纳区 (x>=1220)
+//       - 自动写入 Tool_ImportAll / Tool_ExportAll 并同步全部 17 个业务脚本
 // =============================================================================
 
-// --- 0. 校验模型已保存且 .GM_D2UX_Lib 文件夹已存在 ---
 if modelFile = ""
     print "[ERROR] 请先将模型保存到 <repo>/model/GM_D2UX_Main.spp 后再运行本脚本！"
     return
@@ -23,7 +23,57 @@ if not existsObject(".GM_D2UX_Lib")
 end
 var lib : object := str_to_obj(".GM_D2UX_Lib")
 
-// 解析模型所在目录（SimTalk 中反斜杠需转义为 "\\"）
+// 自动识别 5 个对标 Magna 的归类子文件夹（存在则归类到子文件夹，不存在则回退到 GM_D2UX_Lib）
+// 注意：类库文件夹无 .path 属性，统一用显式路径字符串 pMUs/pSt/pBuf/pRes/pLines
+var dirMUs, dirSt, dirBuf, dirRes, dirLines : object
+var pMUs, pSt, pBuf, pRes, pLines : string
+var missingDirs : string := ""
+
+if existsObject(".GM_D2UX_Lib.MUs")
+    dirMUs := str_to_obj(".GM_D2UX_Lib.MUs")
+    pMUs   := ".GM_D2UX_Lib.MUs"
+else
+    dirMUs := lib
+    pMUs   := ".GM_D2UX_Lib"
+    missingDirs += " MUs"
+end
+if existsObject(".GM_D2UX_Lib.Stations_Weld")
+    dirSt := str_to_obj(".GM_D2UX_Lib.Stations_Weld")
+    pSt   := ".GM_D2UX_Lib.Stations_Weld"
+else
+    dirSt := lib
+    pSt   := ".GM_D2UX_Lib"
+    missingDirs += " Stations_Weld"
+end
+if existsObject(".GM_D2UX_Lib.Buffers_Racks")
+    dirBuf := str_to_obj(".GM_D2UX_Lib.Buffers_Racks")
+    pBuf   := ".GM_D2UX_Lib.Buffers_Racks"
+else
+    dirBuf := lib
+    pBuf   := ".GM_D2UX_Lib"
+    missingDirs += " Buffers_Racks"
+end
+if existsObject(".GM_D2UX_Lib.Resources")
+    dirRes := str_to_obj(".GM_D2UX_Lib.Resources")
+    pRes   := ".GM_D2UX_Lib.Resources"
+else
+    dirRes := lib
+    pRes   := ".GM_D2UX_Lib"
+    missingDirs += " Resources"
+end
+if existsObject(".GM_D2UX_Lib.Lines_HMI")
+    dirLines := str_to_obj(".GM_D2UX_Lib.Lines_HMI")
+    pLines   := ".GM_D2UX_Lib.Lines_HMI"
+else
+    dirLines := lib
+    pLines   := ".GM_D2UX_Lib"
+    missingDirs += " Lines_HMI"
+end
+
+if missingDirs /= ""
+    print "[TIP] 如需像 Magna 样例一样分文件夹归类，可在 GM_D2UX_Lib 下新建子文件夹:", missingDirs
+end
+
 var slashPos : integer := strRPos("\\", modelFile)
 if slashPos = 0
     slashPos := strRPos("/", modelFile)
@@ -32,31 +82,43 @@ var modelDir : string := strCopy(modelFile, 1, slashPos)
 var srcRoot  : string := modelDir + "..\\simtalk_src\\"
 
 // =============================================================================
-// 0.5 自动扫描类库 (basis)，按语言无关的 InternalClassName 定位基础类（兼容中文版/英文版）
+// 0.5 自动扫描类库 (basis)，兼容中英文名称与德文底层 InternalClassName
 // =============================================================================
 var clsStation, clsTable, clsFileIF, clsFrame, clsBuffer, clsRobot : object
 var clsEntity, clsCont, clsTrans, clsWorker, clsMethod, clsVar : object
+var clsEC, clsChart, clsButton, clsCheckbox, clsDisplay, clsWorkerChart : object
 
 var i, j, k : integer
 var n1, n2, n3 : object
-var icn, folderIcn : string
+var icn, nmLower, nmRaw, folderIcn : string
 
-// 动态获取“文件夹”本身的 InternalClassName（避免不同版本叫 Folder / ObjFolder 等差异）
 folderIcn := lib.InternalClassName
 
 for i := 1 to basis.numNodes
     n1 := basis.node(i)
-    // 跳过自定义库、模型、用户对象与流体（流体.材料表也是 NwList2D，跳过避免误选）
-    if n1.Name = "GM_D2UX_Lib" or n1.Name = "Models" or n1.Name = "模型" or n1.Name = "UserObjects" or n1.Name = "用户对象" or n1.Name = "流体" or n1.Name = "Fluids" or n1.Name = "Tools"
+    if n1.Name = "GM_D2UX_Lib" or n1.Name = "Models" or n1.Name = "模型" or n1.Name = "UserObjects" or n1.Name = "用户对象" or n1.Name = "流体" or n1.Name = "Fluids"
         continue
     end
     if n1.InternalClassName /= folderIcn
         continue
     end
 
+    if strToLower(n1.Name) = "tools" or n1.Name = "工具"
+        for j := 1 to n1.numNodes
+            n2 := n1.node(j)
+            nmLower := strToLower(n2.Name)
+            if (nmLower = "workerchart" or strLpos("workerchart", nmLower) > 0 or n2.Name = "工人图表") and clsWorkerChart = void
+                clsWorkerChart := n2
+            end
+        next
+        continue
+    end
+
     for j := 1 to n1.numNodes
         n2 := n1.node(j)
-        icn := strToLower(n2.InternalClassName)
+        icn     := strToLower(n2.InternalClassName)
+        nmRaw   := n2.Name
+        nmLower := strToLower(nmRaw)
 
         if n2.InternalClassName = folderIcn
             for k := 1 to n2.numNodes
@@ -92,32 +154,28 @@ for i := 1 to basis.numNodes
             clsMethod := n2
         elseif (icn = "nwdata" or icn = "variable") and clsVar = void
             clsVar := n2
+        elseif (icn = "eventctrl" or icn = "eventcontroller" or icn = "nweventcontroller" or nmLower = "eventcontroller" or nmRaw = "事件控制器") and clsEC = void
+            clsEC := n2
+        elseif (icn = "chart" or icn = "nwchart" or icn = "diagram" or nmLower = "chart" or nmRaw = "图表") and clsChart = void
+            clsChart := n2
+        elseif (icn = "button" or icn = "nwbutton" or nmLower = "button" or nmRaw = "按钮") and clsButton = void
+            clsButton := n2
+        elseif (icn = "checkbox" or icn = "nwcheckbox" or nmLower = "checkbox" or nmRaw = "复选框") and clsCheckbox = void
+            clsCheckbox := n2
+        elseif (icn = "anzeige" or icn = "nwanzeige" or icn = "display" or icn = "nwdisplay" or nmLower = "display" or nmRaw = "显示" or nmRaw = "显示器") and clsDisplay = void
+            clsDisplay := n2
+        elseif (nmLower = "workerchart" or nmRaw = "工人图表") and clsWorkerChart = void
+            clsWorkerChart := n2
         end
     next
 next
 
-// 检查全部基础类是否已自动定位
 if clsStation = void or clsTable = void or clsFileIF = void or clsFrame = void or clsBuffer = void or clsRobot = void or clsEntity = void or clsCont = void or clsTrans = void or clsWorker = void or clsMethod = void or clsVar = void
-    print "[ERROR] 部分原生基类未自动匹配到，请检查下方定位状态："
-    print "  folderIcn:", folderIcn
-    print "  Station:", clsStation, " | Table:", clsTable, " | FileIF:", clsFileIF
-    print "  Frame:", clsFrame, " | Buffer:", clsBuffer, " | Robot:", clsRobot
-    print "  Entity:", clsEntity, " | Cont:", clsCont, " | Trans:", clsTrans
-    print "  Worker:", clsWorker, " | Method:", clsMethod, " | Var:", clsVar
-    // 打印前几个节点的实际 InternalClassName 便于立即诊断
-    for i := 1 to basis.numNodes
-        n1 := basis.node(i)
-        if n1.InternalClassName = folderIcn and n1.Name /= "GM_D2UX_Lib" and n1.Name /= "模型" and n1.Name /= "Models"
-            for j := 1 to n1.numNodes
-                n2 := n1.node(j)
-                print "  [DEBUG] ", n1.Name, ".", n2.Name, " => ", n2.InternalClassName
-            next
-        end
-    next
+    print "[ERROR] 部分核心原生基类未自动匹配到，请检查！"
     return
 end
 
-print "=== 原生基类自动识别成功，开始构建 GM_D2UX_Lib 类库骨架 ==="
+print "=== 原生基类自动识别成功，开始构建/修复 GM_D2UX_Lib（对标 Magna 分类与 HMI 标准）==="
 
 var tmpObj : object
 var codeStr : string
@@ -125,13 +183,15 @@ var firstLine : boolean
 var filePath : string
 
 // =============================================================================
-// 1. 派生 1_MUs 物料实体类
+// 1. MUs 物料实体类 (目标目录: dirMUs)
 // =============================================================================
 var muBase : object
-if existsObject(".GM_D2UX_Lib.MU_PartBase")
+if existsObject(pMUs + ".MU_PartBase")
+    muBase := str_to_obj(pMUs + ".MU_PartBase")
+elseif existsObject(".GM_D2UX_Lib.MU_PartBase")
     muBase := str_to_obj(".GM_D2UX_Lib.MU_PartBase")
 else
-    muBase := clsEntity.derive(lib, "MU_PartBase")
+    muBase := clsEntity.derive(dirMUs, "MU_PartBase")
 end
 if muBase.getAttrNo("PartNo") <= 0
     muBase.createAttr("PartNo", "string")
@@ -154,28 +214,30 @@ muBase.GlueStartTime := -1
 muBase.IsGlueExpired := false
 muBase.IsNG := false
 
-if not existsObject(".GM_D2UX_Lib.MU_CP_Part")
-    muBase.derive(lib, "MU_CP_Part")
+if (not existsObject(pMUs + ".MU_CP_Part")) and (not existsObject(".GM_D2UX_Lib.MU_CP_Part"))
+    muBase.derive(dirMUs, "MU_CP_Part")
 end
-if not existsObject(".GM_D2UX_Lib.MU_PKT_Part")
-    muBase.derive(lib, "MU_PKT_Part")
+if (not existsObject(pMUs + ".MU_PKT_Part")) and (not existsObject(".GM_D2UX_Lib.MU_PKT_Part"))
+    muBase.derive(dirMUs, "MU_PKT_Part")
 end
-if not existsObject(".GM_D2UX_Lib.MU_RKR_Part")
-    muBase.derive(lib, "MU_RKR_Part")
+if (not existsObject(pMUs + ".MU_RKR_Part")) and (not existsObject(".GM_D2UX_Lib.MU_RKR_Part"))
+    muBase.derive(dirMUs, "MU_RKR_Part")
 end
-if not existsObject(".GM_D2UX_Lib.MU_RackBox")
-    clsCont.derive(lib, "MU_RackBox")
+if (not existsObject(pMUs + ".MU_RackBox")) and (not existsObject(".GM_D2UX_Lib.MU_RackBox"))
+    clsCont.derive(dirMUs, "MU_RackBox")
 end
-print "[1/5] 物料实体类 (MU_PartBase / CP / PKT / RKR / MU_RackBox) 就绪"
+print "[1/6] MUs 物料实体类 就绪 -> ", pMUs
 
 // =============================================================================
-// 2. 派生 2_Stations 工位、转台、滑台与料架类
+// 2. Stations_Weld 工位、转台、滑台 + Buffers_Racks 料架类
 // =============================================================================
 var stWeld : object
-if existsObject(".GM_D2UX_Lib.St_WeldBase")
+if existsObject(pSt + ".St_WeldBase")
+    stWeld := str_to_obj(pSt + ".St_WeldBase")
+elseif existsObject(".GM_D2UX_Lib.St_WeldBase")
     stWeld := str_to_obj(".GM_D2UX_Lib.St_WeldBase")
 else
-    stWeld := clsStation.derive(lib, "St_WeldBase")
+    stWeld := clsStation.derive(dirSt, "St_WeldBase")
 end
 if stWeld.getAttrNo("ParamKey") <= 0
     stWeld.createAttr("ParamKey", "string")
@@ -189,11 +251,26 @@ end
 if stWeld.getAttrNo("InterlockZone") <= 0
     stWeld.createAttr("InterlockZone", "string")
 end
+if stWeld.getAttrNo("DresserZone") <= 0
+    stWeld.createAttr("DresserZone", "string")
+end
 if stWeld.getAttrNo("TipDressInterval") <= 0
     stWeld.createAttr("TipDressInterval", "integer")
 end
 if stWeld.getAttrNo("TipSpotCounter") <= 0
     stWeld.createAttr("TipSpotCounter", "integer")
+end
+if stWeld.getAttrNo("TipDressCounter") <= 0
+    stWeld.createAttr("TipDressCounter", "integer")
+end
+if stWeld.getAttrNo("TotalDressCount") <= 0
+    stWeld.createAttr("TotalDressCount", "integer")
+end
+if stWeld.getAttrNo("TotalCapChangeCount") <= 0
+    stWeld.createAttr("TotalCapChangeCount", "integer")
+end
+if stWeld.getAttrNo("TipDressTotalTime") <= 0
+    stWeld.createAttr("TipDressTotalTime", "real")
 end
 if stWeld.getAttrNo("OnEntrance") <= 0
     stWeld.createAttr("OnEntrance", "method")
@@ -205,17 +282,27 @@ stWeld.ParamKey := ""
 stWeld.SpotCount := 0
 stWeld.ClampTime := 2.5
 stWeld.InterlockZone := ""
-stWeld.TipDressInterval := 180
+stWeld.DresserZone := "Zone 1"
+stWeld.TipDressInterval := 300
 stWeld.TipSpotCounter := 0
+stWeld.TipDressCounter := 0
+stWeld.TotalDressCount := 0
+stWeld.TotalCapChangeCount := 0
+stWeld.TipDressTotalTime := 0.0
 stWeld.EntranceCtrl := "self.OnEntrance"
 stWeld.ExitCtrl     := "self.OnExit"
 
-// Pocket 180° 双工位转台复合模板
 var stTurn : object
-if existsObject(".GM_D2UX_Lib.St_Turntable_180")
+var pTurn : string
+if existsObject(pSt + ".St_Turntable_180")
+    stTurn := str_to_obj(pSt + ".St_Turntable_180")
+    pTurn  := pSt + ".St_Turntable_180"
+elseif existsObject(".GM_D2UX_Lib.St_Turntable_180")
     stTurn := str_to_obj(".GM_D2UX_Lib.St_Turntable_180")
+    pTurn  := ".GM_D2UX_Lib.St_Turntable_180"
 else
-    stTurn := clsFrame.derive(lib, "St_Turntable_180")
+    stTurn := clsFrame.derive(dirSt, "St_Turntable_180")
+    pTurn  := pSt + ".St_Turntable_180"
 end
 if stTurn.getAttrNo("isOuterOpDone") <= 0
     stTurn.createAttr("isOuterOpDone", "boolean")
@@ -233,25 +320,30 @@ stTurn.isOuterOpDone := false
 stTurn.isInnerWorkDone := true
 stTurn.isRobotsHome := true
 stTurn.isRotating := false
-if not existsObject(".GM_D2UX_Lib.St_Turntable_180.TryRotate")
+if not existsObject(pTurn + ".TryRotate")
     tmpObj := clsMethod.createObject(stTurn, 100, 60)
     tmpObj.Name := "TryRotate"
 end
-if not existsObject(".GM_D2UX_Lib.St_Turntable_180.OuterJig")
+if not existsObject(pTurn + ".OuterJig")
     tmpObj := clsStation.createObject(stTurn, 100, 160)
     tmpObj.Name := "OuterJig"
 end
-if not existsObject(".GM_D2UX_Lib.St_Turntable_180.InnerJig")
+if not existsObject(pTurn + ".InnerJig")
     tmpObj := clsStation.createObject(stTurn, 260, 160)
     tmpObj.Name := "InnerJig"
 end
 
-// Rocker 双工位滑台复合模板
 var stSlide : object
-if existsObject(".GM_D2UX_Lib.St_SlideTable_2Pos")
+var pSlide : string
+if existsObject(pSt + ".St_SlideTable_2Pos")
+    stSlide := str_to_obj(pSt + ".St_SlideTable_2Pos")
+    pSlide  := pSt + ".St_SlideTable_2Pos"
+elseif existsObject(".GM_D2UX_Lib.St_SlideTable_2Pos")
     stSlide := str_to_obj(".GM_D2UX_Lib.St_SlideTable_2Pos")
+    pSlide  := ".GM_D2UX_Lib.St_SlideTable_2Pos"
 else
-    stSlide := clsFrame.derive(lib, "St_SlideTable_2Pos")
+    stSlide := clsFrame.derive(dirSt, "St_SlideTable_2Pos")
+    pSlide  := pSt + ".St_SlideTable_2Pos"
 end
 if stSlide.getAttrNo("isLoadReady") <= 0
     stSlide.createAttr("isLoadReady", "boolean")
@@ -269,25 +361,26 @@ stSlide.isLoadReady := false
 stSlide.isWeldEmpty := true
 stSlide.isRobotsHome := true
 stSlide.isShifting := false
-if not existsObject(".GM_D2UX_Lib.St_SlideTable_2Pos.TryShift")
+if not existsObject(pSlide + ".TryShift")
     tmpObj := clsMethod.createObject(stSlide, 100, 60)
     tmpObj.Name := "TryShift"
 end
-if not existsObject(".GM_D2UX_Lib.St_SlideTable_2Pos.SideA_Load")
+if not existsObject(pSlide + ".SideA_Load")
     tmpObj := clsStation.createObject(stSlide, 100, 160)
     tmpObj.Name := "SideA_Load"
 end
-if not existsObject(".GM_D2UX_Lib.St_SlideTable_2Pos.SideB_Weld")
+if not existsObject(pSlide + ".SideB_Weld")
     tmpObj := clsStation.createObject(stSlide, 260, 160)
     tmpObj.Name := "SideB_Weld"
 end
 
-// 线边料架
 var rackKb : object
-if existsObject(".GM_D2UX_Lib.Rack_Kanban")
+if existsObject(pBuf + ".Rack_Kanban")
+    rackKb := str_to_obj(pBuf + ".Rack_Kanban")
+elseif existsObject(".GM_D2UX_Lib.Rack_Kanban")
     rackKb := str_to_obj(".GM_D2UX_Lib.Rack_Kanban")
 else
-    rackKb := clsBuffer.derive(lib, "Rack_Kanban")
+    rackKb := clsBuffer.derive(dirBuf, "Rack_Kanban")
 end
 if rackKb.getAttrNo("PartNo") <= 0
     rackKb.createAttr("PartNo", "string")
@@ -309,16 +402,18 @@ rackKb.BoxCapacity := 80
 rackKb.RackSlots := 2
 rackKb.KanbanTriggered := false
 rackKb.NeedSafetyStop := false
-print "[2/5] 工位/转台/滑台/料架类 就绪"
+print "[2/6] Stations_Weld & Buffers_Racks 就绪"
 
 // =============================================================================
-// 3. 派生 3_Resources 机器人、人员与物流车
+// 3. Resources 机器人、人员与物流车 (目标目录: dirRes)
 // =============================================================================
 var rob : object
-if existsObject(".GM_D2UX_Lib.Rob_Fanuc210F")
+if existsObject(pRes + ".Rob_Fanuc210F")
+    rob := str_to_obj(pRes + ".Rob_Fanuc210F")
+elseif existsObject(".GM_D2UX_Lib.Rob_Fanuc210F")
     rob := str_to_obj(".GM_D2UX_Lib.Rob_Fanuc210F")
 else
-    rob := clsRobot.derive(lib, "Rob_Fanuc210F")
+    rob := clsRobot.derive(dirRes, "Rob_Fanuc210F")
 end
 if rob.getAttrNo("RobotID") <= 0
     rob.createAttr("RobotID", "string")
@@ -339,29 +434,37 @@ rob.RobotID := ""
 rob.IsHome := true
 rob.PickTime := 4.5
 rob.PlaceTime := 4.5
-rob.AssignedZone := ""
+rob.AssignedZone := "Zone 1"
 
 var op : object
-if existsObject(".GM_D2UX_Lib.Op_LineWorker")
+if existsObject(pRes + ".Op_LineWorker")
+    op := str_to_obj(pRes + ".Op_LineWorker")
+elseif existsObject(".GM_D2UX_Lib.Op_LineWorker")
     op := str_to_obj(".GM_D2UX_Lib.Op_LineWorker")
 else
-    op := clsWorker.derive(lib, "Op_LineWorker")
+    op := clsWorker.derive(dirRes, "Op_LineWorker")
 end
 op.Speed := 1.0
 
-if not existsObject(".GM_D2UX_Lib.Veh_Forklift")
-    clsTrans.derive(lib, "Veh_Forklift")
+if (not existsObject(pRes + ".Veh_Forklift")) and (not existsObject(".GM_D2UX_Lib.Veh_Forklift"))
+    clsTrans.derive(dirRes, "Veh_Forklift")
 end
-print "[3/5] 机器人/操作员/叉车类 就绪"
+print "[3/6] Resources 机器人/操作员/叉车类 就绪"
 
 // =============================================================================
-// 4. 派生 4_Lines 产线基类、三条产线与 Frame_Main + Tool_Sync
+// 4. Lines_HMI 产线模板与顶层主控 Frame_Main (目标目录: dirLines)
 // =============================================================================
 var lineBase : object
-if existsObject(".GM_D2UX_Lib.Frame_LineBase")
-    lineBase := str_to_obj(".GM_D2UX_Lib.Frame_LineBase")
+var pLineBase : string
+if existsObject(pLines + ".Frame_LineBase")
+    lineBase  := str_to_obj(pLines + ".Frame_LineBase")
+    pLineBase := pLines + ".Frame_LineBase"
+elseif existsObject(".GM_D2UX_Lib.Frame_LineBase")
+    lineBase  := str_to_obj(".GM_D2UX_Lib.Frame_LineBase")
+    pLineBase := ".GM_D2UX_Lib.Frame_LineBase"
 else
-    lineBase := clsFrame.derive(lib, "Frame_LineBase")
+    lineBase  := clsFrame.derive(dirLines, "Frame_LineBase")
+    pLineBase := pLines + ".Frame_LineBase"
 end
 if lineBase.getAttrNo("LineMode") <= 0
     lineBase.createAttr("LineMode", "string")
@@ -381,131 +484,466 @@ end
 if lineBase.getAttrNo("OutputGlueScrap") <= 0
     lineBase.createAttr("OutputGlueScrap", "integer")
 end
+if lineBase.getAttrNo("LiveJPH") <= 0
+    lineBase.createAttr("LiveJPH", "real")
+end
+if lineBase.getAttrNo("Zone1_DressCount") <= 0
+    lineBase.createAttr("Zone1_DressCount", "integer")
+end
+if lineBase.getAttrNo("Zone1_CapChangeCount") <= 0
+    lineBase.createAttr("Zone1_CapChangeCount", "integer")
+end
+if lineBase.getAttrNo("Zone2_DressCount") <= 0
+    lineBase.createAttr("Zone2_DressCount", "integer")
+end
+if lineBase.getAttrNo("Zone2_CapChangeCount") <= 0
+    lineBase.createAttr("Zone2_CapChangeCount", "integer")
+end
 lineBase.LineMode := "OptionA"
 lineBase.TargetJPH := 0.0
 lineBase.WorkerCount := 2
 lineBase.OutputOK := 0
 lineBase.OutputNG := 0
 lineBase.OutputGlueScrap := 0
-if not existsObject(".GM_D2UX_Lib.Frame_LineBase.Init_Line")
+lineBase.LiveJPH := 0.0
+lineBase.Zone1_DressCount := 0
+lineBase.Zone1_CapChangeCount := 0
+lineBase.Zone2_DressCount := 0
+lineBase.Zone2_CapChangeCount := 0
+
+if not existsObject(pLineBase + ".Init_Line")
     tmpObj := clsMethod.createObject(lineBase, 100, 60)
     tmpObj.Name := "Init_Line"
 end
-if not existsObject(".GM_D2UX_Lib.Frame_LineBase.Reset_Line")
+if not existsObject(pLineBase + ".Reset_Line")
     tmpObj := clsMethod.createObject(lineBase, 220, 60)
     tmpObj.Name := "Reset_Line"
 end
-
-// Center Pillar 单侧模板
-if not existsObject(".GM_D2UX_Lib.Frame_CP_Side")
-    lineBase.derive(lib, "Frame_CP_Side")
+if not existsObject(pLineBase + ".PauseZone")
+    tmpObj := clsMethod.createObject(lineBase, 340, 60)
+    tmpObj.Name := "PauseZone"
+end
+if not existsObject(pLineBase + ".Refresh_Charts")
+    tmpObj := clsMethod.createObject(lineBase, 460, 60)
+    tmpObj.Name := "Refresh_Charts"
+end
+if not existsObject(pLineBase + ".tbl_StatRobots")
+    tmpObj := clsTable.createObject(lineBase, 580, 60)
+    tmpObj.Name := "tbl_StatRobots"
+end
+if not existsObject(pLineBase + ".tbl_StatStations")
+    tmpObj := clsTable.createObject(lineBase, 700, 60)
+    tmpObj.Name := "tbl_StatStations"
 end
 
-// Pocket 产线模板
+if (not existsObject(pLines + ".Frame_CP_Side")) and (not existsObject(".GM_D2UX_Lib.Frame_CP_Side"))
+    lineBase.derive(dirLines, "Frame_CP_Side")
+end
+
 var fPkt : object
-if existsObject(".GM_D2UX_Lib.Frame_Pocket")
+var pPkt : string
+if existsObject(pLines + ".Frame_Pocket")
+    fPkt := str_to_obj(pLines + ".Frame_Pocket")
+    pPkt := pLines + ".Frame_Pocket"
+elseif existsObject(".GM_D2UX_Lib.Frame_Pocket")
     fPkt := str_to_obj(".GM_D2UX_Lib.Frame_Pocket")
+    pPkt := ".GM_D2UX_Lib.Frame_Pocket"
 else
-    fPkt := lineBase.derive(lib, "Frame_Pocket")
+    fPkt := lineBase.derive(dirLines, "Frame_Pocket")
+    pPkt := pLines + ".Frame_Pocket"
 end
-if not existsObject(".GM_D2UX_Lib.Frame_Pocket.OnVisionCheck_ST118")
-    tmpObj := clsMethod.createObject(fPkt, 340, 60)
+if not existsObject(pPkt + ".OnVisionCheck_ST118")
+    tmpObj := clsMethod.createObject(fPkt, 100, 140)
     tmpObj.Name := "OnVisionCheck_ST118"
 end
 
-// Rocker 产线模板
 var fRkr : object
-if existsObject(".GM_D2UX_Lib.Frame_Rocker")
+var pRkr : string
+if existsObject(pLines + ".Frame_Rocker")
+    fRkr := str_to_obj(pLines + ".Frame_Rocker")
+    pRkr := pLines + ".Frame_Rocker"
+elseif existsObject(".GM_D2UX_Lib.Frame_Rocker")
     fRkr := str_to_obj(".GM_D2UX_Lib.Frame_Rocker")
+    pRkr := ".GM_D2UX_Lib.Frame_Rocker"
 else
-    fRkr := lineBase.derive(lib, "Frame_Rocker")
+    fRkr := lineBase.derive(dirLines, "Frame_Rocker")
+    pRkr := pLines + ".Frame_Rocker"
 end
-if not existsObject(".GM_D2UX_Lib.Frame_Rocker.OnSealerExit_ST008")
-    tmpObj := clsMethod.createObject(fRkr, 340, 60)
+if not existsObject(pRkr + ".OnSealerExit_ST008")
+    tmpObj := clsMethod.createObject(fRkr, 100, 140)
     tmpObj.Name := "OnSealerExit_ST008"
 end
-if not existsObject(".GM_D2UX_Lib.Frame_Rocker.CheckGlueOpenTime_ST110B")
-    tmpObj := clsMethod.createObject(fRkr, 480, 60)
+if not existsObject(pRkr + ".CheckGlueOpenTime_ST110B")
+    tmpObj := clsMethod.createObject(fRkr, 260, 140)
     tmpObj.Name := "CheckGlueOpenTime_ST110B"
 end
 
-// 顶层主控 Frame_Main
 var fMain : object
-if existsObject(".GM_D2UX_Lib.Frame_Main")
-    fMain := str_to_obj(".GM_D2UX_Lib.Frame_Main")
+var fmPath : string
+if existsObject(pLines + ".Frame_Main")
+    fMain  := str_to_obj(pLines + ".Frame_Main")
+    fmPath := pLines + ".Frame_Main"
+elseif existsObject(".GM_D2UX_Lib.Frame_Main")
+    fMain  := str_to_obj(".GM_D2UX_Lib.Frame_Main")
+    fmPath := ".GM_D2UX_Lib.Frame_Main"
 else
-    fMain := clsFrame.derive(lib, "Frame_Main")
+    fMain  := clsFrame.derive(dirLines, "Frame_Main")
+    fmPath := pLines + ".Frame_Main"
 end
-if not existsObject(".GM_D2UX_Lib.Frame_Main.tbl_Params")
-    tmpObj := clsTable.createObject(fMain, 100, 60)
-    tmpObj.Name := "tbl_Params"
-end
-if not existsObject(".GM_D2UX_Lib.Frame_Main.tbl_InterlockZones")
-    tmpObj := clsTable.createObject(fMain, 220, 60)
-    tmpObj.Name := "tbl_InterlockZones"
-end
-if not existsObject(".GM_D2UX_Lib.Frame_Main.tbl_KPI")
-    tmpObj := clsTable.createObject(fMain, 340, 60)
-    tmpObj.Name := "tbl_KPI"
-end
-if not existsObject(".GM_D2UX_Lib.Frame_Main.Init_Global")
-    tmpObj := clsMethod.createObject(fMain, 100, 140)
-    tmpObj.Name := "Init_Global"
-end
-if not existsObject(".GM_D2UX_Lib.Frame_Main.Export_KPI_Summary")
-    tmpObj := clsMethod.createObject(fMain, 220, 140)
-    tmpObj.Name := "Export_KPI_Summary"
+if fMain.hasAttribute("ShowGrid")
+    fMain.ShowGrid := false
 end
 
-// Tool_Sync 同步工具子框架
-var fSync : object
-if existsObject(".GM_D2UX_Lib.Frame_Main.Tool_Sync")
-    fSync := str_to_obj(".GM_D2UX_Lib.Frame_Main.Tool_Sync")
+// 4.1 顶层 HMI 状态自定义属性
+if fMain.getAttrNo("v_HMIInitialized") <= 0
+    fMain.createAttr("v_HMIInitialized", "boolean")
+end
+if fMain.getAttrNo("v_RunMode") <= 0
+    fMain.createAttr("v_RunMode", "string")
+end
+if fMain.getAttrNo("v_TipDressActive") <= 0
+    fMain.createAttr("v_TipDressActive", "boolean")
+end
+if fMain.getAttrNo("v_FailureActive") <= 0
+    fMain.createAttr("v_FailureActive", "boolean")
+end
+if fMain.getAttrNo("v_PointsPerDresser") <= 0
+    fMain.createAttr("v_PointsPerDresser", "integer")
+end
+if fMain.getAttrNo("v_DressersPerCapChange") <= 0
+    fMain.createAttr("v_DressersPerCapChange", "integer")
+end
+if fMain.getAttrNo("v_LiveJPH") <= 0
+    fMain.createAttr("v_LiveJPH", "real")
+end
+if fMain.getAttrNo("v_Zone1_Dresser") <= 0
+    fMain.createAttr("v_Zone1_Dresser", "integer")
+end
+if fMain.getAttrNo("v_Zone1_CapChanges") <= 0
+    fMain.createAttr("v_Zone1_CapChanges", "integer")
+end
+if fMain.getAttrNo("v_Zone2_Dresser") <= 0
+    fMain.createAttr("v_Zone2_Dresser", "integer")
+end
+if fMain.getAttrNo("v_Zone2_CapChanges") <= 0
+    fMain.createAttr("v_Zone2_CapChanges", "integer")
+end
+fMain.v_HMIInitialized := false
+fMain.v_RunMode := "Continuous"
+fMain.v_TipDressActive := false
+fMain.v_FailureActive := false
+fMain.v_PointsPerDresser := 300
+fMain.v_DressersPerCapChange := 14
+fMain.v_LiveJPH := 0.0
+fMain.v_Zone1_Dresser := 0
+fMain.v_Zone1_CapChanges := 0
+fMain.v_Zone2_Dresser := 0
+fMain.v_Zone2_CapChanges := 0
+
+// 4.2 后台数据表、方法与同步工具 —— 统一整理到右侧 x>=1220
+var bgTbls : string[]  := ["tbl_Params", "tbl_InterlockZones", "tbl_KPI", "tbl_StatRobots", "tbl_StatStations"]
+var bgTblX : integer[] := [1220, 1320, 1420, 1220, 1320]
+var bgTblY : integer[] := [60,   60,   60,   140,  140]
+for i := 1 to bgTbls.Dim
+    if existsObject(fmPath + "." + bgTbls[i])
+        tmpObj := str_to_obj(fmPath + "." + bgTbls[i])
+    else
+        tmpObj := clsTable.createObject(fMain, bgTblX[i], bgTblY[i])
+        tmpObj.Name := bgTbls[i]
+    end
+    tmpObj.XPos := bgTblX[i]
+    tmpObj.YPos := bgTblY[i]
+next
+
+var bgMeths : string[]  := ["Init_Global", "Export_KPI_Summary", "HMI_OnAction", "HMI_Dispatch", "UI_RefreshDisplays", "Refresh_GlobalCharts"]
+var bgMethX : integer[] := [1220, 1320, 1420, 1220, 1320, 1420]
+var bgMethY : integer[] := [230,  230,  230,  310,  310,  310]
+for i := 1 to bgMeths.Dim
+    if existsObject(fmPath + "." + bgMeths[i])
+        tmpObj := str_to_obj(fmPath + "." + bgMeths[i])
+    else
+        tmpObj := clsMethod.createObject(fMain, bgMethX[i], bgMethY[i])
+        tmpObj.Name := bgMeths[i]
+    end
+    tmpObj.XPos := bgMethX[i]
+    tmpObj.YPos := bgMethY[i]
+next
+
+if existsObject(fmPath + ".init")
+    tmpObj := str_to_obj(fmPath + ".init")
 else
-    fSync := clsFrame.createObject(fMain, 480, 60)
+    tmpObj := clsMethod.createObject(fMain, 1220, 390)
+    tmpObj.Name := "init"
+    tmpObj.program := "current.Init_Global"
+end
+tmpObj.XPos := 1220
+tmpObj.YPos := 390
+
+if existsObject(fmPath + ".endSim")
+    tmpObj := str_to_obj(fmPath + ".endSim")
+else
+    tmpObj := clsMethod.createObject(fMain, 1320, 390)
+    tmpObj.Name := "endSim"
+    tmpObj.program := "current.Export_KPI_Summary"
+end
+tmpObj.XPos := 1320
+tmpObj.YPos := 390
+
+// 左侧面板文本变量（左对齐 x=65，与复选框和按钮完美对齐不重叠）
+var txtVars : string[]  := ["v_TxtThroughput", "v_TxtPointsPerDresser", "v_TxtDressersPerCap", "v_TxtZone1Dresser", "v_TxtZone1Cap", "v_TxtZone2Dresser", "v_TxtZone2Cap"]
+var txtDefs : string[]  := ["Throughput Per Hour:  0", "Points_per_Dresser=300", "Dressers_per_Cap_change=14", "Zone 1 No Dresser:  0", "Zone 1 Cap Changes:  0", "Zone 2 No Dressers:  0", "Zone 2 Cap Changes:  0"]
+var dispX   : integer[] := [65,  65,  65,  65,  65,  65,  65]
+var dispY   : integer[] := [130, 650, 688, 742, 770, 808, 836]
+
+for i := 1 to txtVars.Dim
+    if existsObject(fmPath + "." + txtVars[i])
+        tmpObj := str_to_obj(fmPath + "." + txtVars[i])
+    else
+        tmpObj := clsVar.createObject(fMain, 1220, 480 + i * 50)
+        tmpObj.Name := txtVars[i]
+    end
+    tmpObj.DataType := "string"
+    tmpObj.Value := txtDefs[i]
+    if clsDisplay /= void
+        tmpObj.XPos := 1220 + ((i - 1) mod 3) * 100
+        tmpObj.YPos := 480 + ((i - 1) div 3) * 65
+    else
+        tmpObj.XPos := dispX[i]
+        tmpObj.YPos := dispY[i]
+        if tmpObj.hasAttribute("Transparent")
+            tmpObj.Transparent := true
+        end
+        if tmpObj.hasAttribute("NameVisible")
+            tmpObj.NameVisible := false
+        end
+    end
+next
+
+var fSync : object
+var pSync : string := fmPath + ".Tool_Sync"
+if existsObject(pSync)
+    fSync := str_to_obj(pSync)
+else
+    fSync := clsFrame.createObject(fMain, 1420, 140)
     fSync.Name := "Tool_Sync"
 end
-if not existsObject(".GM_D2UX_Lib.Frame_Main.Tool_Sync.tbl_ScriptMap")
+fSync.XPos := 1420
+fSync.YPos := 140
+
+if not existsObject(pSync + ".tbl_ScriptMap")
     tmpObj := clsTable.createObject(fSync, 100, 60)
     tmpObj.Name := "tbl_ScriptMap"
 end
 var fiObj : object
-if existsObject(".GM_D2UX_Lib.Frame_Main.Tool_Sync.fi_Sync")
-    fiObj := str_to_obj(".GM_D2UX_Lib.Frame_Main.Tool_Sync.fi_Sync")
+if existsObject(pSync + ".fi_Sync")
+    fiObj := str_to_obj(pSync + ".fi_Sync")
 else
     fiObj := clsFileIF.createObject(fSync, 220, 60)
     fiObj.Name := "fi_Sync"
 end
 var varTmp : object
-if existsObject(".GM_D2UX_Lib.Frame_Main.Tool_Sync.v_TmpCode")
-    varTmp := str_to_obj(".GM_D2UX_Lib.Frame_Main.Tool_Sync.v_TmpCode")
+if existsObject(pSync + ".v_TmpCode")
+    varTmp := str_to_obj(pSync + ".v_TmpCode")
 else
     varTmp := clsVar.createObject(fSync, 340, 60)
     varTmp.Name := "v_TmpCode"
 end
 varTmp.DataType := "string"
 var mImport : object
-if existsObject(".GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ImportAll")
-    mImport := str_to_obj(".GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ImportAll")
+if existsObject(pSync + ".Tool_ImportAll")
+    mImport := str_to_obj(pSync + ".Tool_ImportAll")
 else
     mImport := clsMethod.createObject(fSync, 100, 150)
     mImport.Name := "Tool_ImportAll"
 end
 var mExport : object
-if existsObject(".GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ExportAll")
-    mExport := str_to_obj(".GM_D2UX_Lib.Frame_Main.Tool_Sync.Tool_ExportAll")
+if existsObject(pSync + ".Tool_ExportAll")
+    mExport := str_to_obj(pSync + ".Tool_ExportAll")
 else
     mExport := clsMethod.createObject(fSync, 220, 150)
     mExport.Name := "Tool_ExportAll"
 end
-print "[4/5] 产线框架 (Frame_LineBase / CP / PKT / RKR / Frame_Main / Tool_Sync) 就绪"
+print "[4/6] Lines_HMI 与后台数据区 就绪 -> ", fmPath
 
 // =============================================================================
-// 5. 自动灌入 Tool_ImportAll / Tool_ExportAll 并立即同步全部 11 个业务脚本
+// 5. 自动搭建/精调 Magna 风格左侧 HMI 控制与看板区 (零重叠清爽排版)
+// =============================================================================
+if clsEC /= void
+    var ecFound : object := void
+    var ecIcn : string := clsEC.InternalClassName
+    for i := 1 to fMain.NumNodes
+        tmpObj := fMain.Node(i)
+        if tmpObj.InternalClassName = ecIcn
+            ecFound := tmpObj
+            exitloop
+        end
+    next
+    if ecFound /= void
+        tmpObj := ecFound
+    else
+        tmpObj := clsEC.createObject(fMain, 145, 65)
+    end
+    tmpObj.XPos := 145
+    tmpObj.YPos := 65
+    if tmpObj.hasAttribute("NameVisible")
+        tmpObj.NameVisible := false
+    end
+end
+
+// 5.1 统计图表对象 (52px 舒朗行距，与右侧按钮一一对齐)
+if clsChart /= void
+    if existsObject(fmPath + ".Chart_Robots")
+        tmpObj := str_to_obj(fmPath + ".Chart_Robots")
+    else
+        tmpObj := clsChart.createObject(fMain, 70, 188)
+        tmpObj.Name := "Chart_Robots"
+    end
+    tmpObj.XPos := 70
+    tmpObj.YPos := 188
+    if tmpObj.hasAttribute("Title")
+        tmpObj.Title := "Resource Statistics"
+    end
+    if tmpObj.hasAttribute("InputChannels")
+        tmpObj.InputChannels := tmpObj.InputChannels
+        tmpObj.InputChannels[0, 1] := "tbl_StatRobots"
+    end
+
+    if existsObject(fmPath + ".Chart_Stations")
+        tmpObj := str_to_obj(fmPath + ".Chart_Stations")
+    else
+        tmpObj := clsChart.createObject(fMain, 70, 244)
+        tmpObj.Name := "Chart_Stations"
+    end
+    tmpObj.XPos := 70
+    tmpObj.YPos := 244
+    if tmpObj.hasAttribute("Title")
+        tmpObj.Title := "Resource Statistics"
+    end
+    if tmpObj.hasAttribute("InputChannels")
+        tmpObj.InputChannels := tmpObj.InputChannels
+        tmpObj.InputChannels[0, 1] := "tbl_StatStations"
+    end
+end
+
+if clsWorkerChart /= void
+    var tmNames : string[] := ["WorkerChart_TM1", "WorkerChart_TM2", "WorkerChart_TM3", "WorkerChart_TM4"]
+    for i := 1 to tmNames.Dim
+        if existsObject(fmPath + "." + tmNames[i])
+            tmpObj := str_to_obj(fmPath + "." + tmNames[i])
+        else
+            tmpObj := clsWorkerChart.createObject(fMain, 70, 244 + i * 52)
+            tmpObj.Name := tmNames[i]
+        end
+        tmpObj.XPos := 70
+        tmpObj.YPos := 244 + i * 52
+    next
+end
+
+// 5.2 按钮组 (+10/-10/+1/-1 右移至 x=290 / 375，彻底避免遮挡左侧参数文字)
+if clsButton /= void
+    var btnNames  : string[]  := ["btn_Start", "btn_Reset", "btn_Robots", "btn_Stations", "btn_TM1", "btn_TM2", "btn_TM3", "btn_TM4", "btn_PointsPlus10", "btn_PointsMinus10", "btn_DressersPlus1", "btn_DressersMinus1"]
+    var btnLabels : string[]  := ["START", "RESET", "Robots", "Stations", "TM1", "TM2", "TM3", "TM4", "+10", "-10", "+1", "-1"]
+    var btnX      : integer[] := [245, 245, 180, 180, 180, 180, 180, 180, 290, 375, 290, 375]
+    var btnY      : integer[] := [48,  84,  188, 244, 296, 348, 400, 452, 650, 650, 688, 688]
+
+    for i := 1 to btnNames.Dim
+        if existsObject(fmPath + "." + btnNames[i])
+            tmpObj := str_to_obj(fmPath + "." + btnNames[i])
+        else
+            tmpObj := clsButton.createObject(fMain, btnX[i], btnY[i])
+            tmpObj.Name := btnNames[i]
+        end
+        tmpObj.XPos := btnX[i]
+        tmpObj.YPos := btnY[i]
+        if tmpObj.hasAttribute("Label")
+            tmpObj.Label := btnLabels[i]
+        elseif tmpObj.hasAttribute("Caption")
+            tmpObj.Caption := btnLabels[i]
+        elseif tmpObj.hasAttribute("Text")
+            tmpObj.Text := btnLabels[i]
+        end
+        if tmpObj.hasAttribute("Callback")
+            tmpObj.Callback := "HMI_OnAction"
+        elseif tmpObj.hasAttribute("Control")
+            tmpObj.Control := "HMI_OnAction"
+        elseif tmpObj.hasAttribute("Ctrl")
+            tmpObj.Ctrl := "HMI_OnAction"
+        elseif tmpObj.hasAttribute("Action")
+            tmpObj.Action := "HMI_OnAction"
+        end
+    next
+end
+
+// 5.3 复选框组
+if clsCheckbox /= void
+    var chkNames  : string[]  := ["chk_Run1Shift", "chk_Run1Day", "chk_Run3Days", "chk_RunContinuous", "chk_TipDressCapChange", "chk_FailureActive"]
+    var chkLabels : string[]  := ["Run 1 Shift", "Run 1 day", "Run 3 days", "Run Continuous", "Cap Changer and Tip Dresser On/Off", "Failure Active"]
+    var chkDefs   : boolean[] := [false, false, false, true, false, false]
+    var chkX      : integer[] := [65,  65,  65,  65,  210, 210]
+    var chkY      : integer[] := [515, 543, 571, 599, 515, 543]
+
+    for i := 1 to chkNames.Dim
+        if existsObject(fmPath + "." + chkNames[i])
+            tmpObj := str_to_obj(fmPath + "." + chkNames[i])
+        else
+            tmpObj := clsCheckbox.createObject(fMain, chkX[i], chkY[i])
+            tmpObj.Name := chkNames[i]
+        end
+        tmpObj.XPos := chkX[i]
+        tmpObj.YPos := chkY[i]
+        if tmpObj.hasAttribute("Label")
+            tmpObj.Label := chkLabels[i]
+        elseif tmpObj.hasAttribute("Caption")
+            tmpObj.Caption := chkLabels[i]
+        elseif tmpObj.hasAttribute("Text")
+            tmpObj.Text := chkLabels[i]
+        end
+        if tmpObj.hasAttribute("Value")
+            tmpObj.Value := chkDefs[i]
+        end
+        if tmpObj.hasAttribute("Callback")
+            tmpObj.Callback := "HMI_OnAction"
+        elseif tmpObj.hasAttribute("Control")
+            tmpObj.Control := "HMI_OnAction"
+        elseif tmpObj.hasAttribute("Ctrl")
+            tmpObj.Ctrl := "HMI_OnAction"
+        elseif tmpObj.hasAttribute("Action")
+            tmpObj.Action := "HMI_OnAction"
+        end
+    next
+end
+
+// 5.4 Display 实时显示组
+if clsDisplay /= void
+    var dispNames : string[] := ["disp_Throughput", "disp_PointsPerDresser", "disp_DressersPerCap", "disp_Zone1_Dresser", "disp_Zone1_CapChange", "disp_Zone2_Dresser", "disp_Zone2_CapChange"]
+    for i := 1 to dispNames.Dim
+        if existsObject(fmPath + "." + dispNames[i])
+            tmpObj := str_to_obj(fmPath + "." + dispNames[i])
+        else
+            tmpObj := clsDisplay.createObject(fMain, dispX[i], dispY[i])
+            tmpObj.Name := dispNames[i]
+        end
+        tmpObj.XPos := dispX[i]
+        tmpObj.YPos := dispY[i]
+        if tmpObj.hasAttribute("Path")
+            tmpObj.Path := txtVars[i]
+        end
+        if tmpObj.hasAttribute("Active")
+            tmpObj.Active := true
+        end
+        if tmpObj.hasAttribute("Transparent")
+            tmpObj.Transparent := true
+        end
+    next
+end
+print "[5/6] Magna 风格左侧 HMI 面板排版精调完成！"
+
+// =============================================================================
+// 6. 自动灌入 Tool_ImportAll / Tool_ExportAll 并立即同步全部 17 个业务脚本
 // =============================================================================
 filePath := srcRoot + "Tool_Sync\\Tool_ImportAll.simtalk"
 fiObj.fileName := filePath
-if fiObj.getAttrNo("encoding") > 0
+if fiObj.hasAttribute("encoding")
     fiObj.encoding := "UTF-8"
 end
 if fiObj.open
@@ -520,7 +958,7 @@ if fiObj.open
     end
     fiObj.close
     mImport.program := codeStr
-    print "[5/5] 已写入 Tool_ImportAll，正在自动同步全部 11 个业务脚本..."
+    print "[6/6] 已写入 Tool_ImportAll，正在自动同步全部 17 个业务脚本..."
     mImport.execute
 else
     print "[WARN] 无法打开 ", filePath, "，请检查 .spp 是否位于 <repo>/model/ 目录下"
@@ -528,7 +966,7 @@ end
 
 filePath := srcRoot + "Tool_Sync\\Tool_ExportAll.simtalk"
 fiObj.fileName := filePath
-if fiObj.getAttrNo("encoding") > 0
+if fiObj.hasAttribute("encoding")
     fiObj.encoding := "UTF-8"
 end
 if fiObj.open
@@ -546,6 +984,5 @@ if fiObj.open
 end
 
 print "========================================================"
-print "GM D2UX 类库骨架一键搭建 + 脚本同步全部完成！"
-print "后续可直接从 .GM_D2UX_Lib.Frame_Main 实例化到 .模型 中开始布局。"
+print "GM D2UX 类库归类支持 + Magna HMI 精调与脚本同步全部完成！"
 print "========================================================"
