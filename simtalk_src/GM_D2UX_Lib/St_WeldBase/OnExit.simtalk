@@ -134,9 +134,17 @@ if isTipActive and ?.SpotCount > 0
             lineFrame.PauseZone(dZone, true, ?)
         end
 
-        ?.Paused := true
-        wait pauseDur
-        ?.Paused := false
+        if ?.hasAttribute("Pause")
+            ?.Pause := true
+            wait pauseDur
+            ?.Pause := false
+        elseif ?.hasAttribute("Paused")
+            ?.Paused := true
+            wait pauseDur
+            ?.Paused := false
+        else
+            wait pauseDur
+        end
 
         if ?.getAttrNo("TipDressTotalTime") > 0
             ?.TipDressTotalTime += pauseDur

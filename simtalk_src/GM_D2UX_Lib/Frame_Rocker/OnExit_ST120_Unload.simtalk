@@ -1,0 +1,14 @@
+﻿// =============================================================================
+// OnExit_ST120_Unload.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnExit_ST120_Unload
+// 功能: 操作员完成 ST120_G 成品检查、下料装箱后放行至成品料架 Rack_FG_RKR，
+//       累加本线合格产出 OutputOK 并实时刷新左侧 Magna HMI 看板。
+// 挂载位置: ST120_G_Unload.ExitCtrl
+// =============================================================================
+
+@.move
+current.OutputOK += 1
+
+if existsObject(to_str(root) + ".UI_RefreshDisplays")
+    root.UI_RefreshDisplays
+end

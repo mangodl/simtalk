@@ -1,32 +1,68 @@
 ﻿// =============================================================================
-// CheckGlueOpenTime_ST110B.simtalk
-// 对象路径: .GM_D2UX_Lib.Frame_Rocker.CheckGlueOpenTime_ST110B
-// 功能: Rocker 工件进入 ST110B_G 焊接前校验涂胶开放时间（Open Time）
-// 使用: 挂载到 ST110B_G 工位的 EntranceCtrl（Before Actions）
+// CheckGlueOpenTime_ST110B.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.CheckGlueOpenTime_ST110B
+// 功能: 滑台移入 ST110B_G 焊接前校验结构胶开放时间（Open Time）：
+//       - 未超时: 放行进入 ST110B_G 由 110R1 焊接 17 点
+//       - 超时 + Scrap 规则: 累加 OutputGlueScrap，分流至 ST_DUMP 废品斗，
+//         并触发滑台空载退回解锁 (Unlock_ST110_Slide)，彻底防止死锁
+//       - 超时 + Rework 规则: 标记 IsGlueExpired 并累加统计，继续放行流转
+// 挂载位置: ST110_Slide.ExitCtrl
 // =============================================================================
 
-if @.GlueStartTime < 0
-    return   // 未经过涂胶站（调试模式），跳过校验
+var pTbl    : object := root.tbl_Params
+var maxOpen : real   := 1800.0
+var rule    : string := "Scrap"
+var tSlide  : real   := 4.0
+
+if pTbl /= void
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Glue_OpenTime_Max") > 0)
+        maxOpen := str_to_num(pTbl["Value", "RKR_Glue_OpenTime_Max"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Glue_TimeoutRule") > 0)
+        rule := pTbl["Value", "RKR_Glue_TimeoutRule"]
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Slide_Shift") > 0)
+        tSlide := str_to_num(pTbl["Value", "RKR_Slide_Shift"])
+    end
 end
 
-var pTbl : object   := root.tbl_Params
-var maxOpen : real  := str_to_num(pTbl["Value", "RKR_Glue_OpenTime_Max"])
-var rule : string   := pTbl["Value", "RKR_Glue_TimeoutRule"]
-var elapsed : real  := EventController.SimTime - @.GlueStartTime
+var ec : object := root.EventController
+var nowT : real := 0.0
+if ec /= void
+    nowT := ec.SimTime
+end
 
-if elapsed > maxOpen
-    @.IsGlueExpired := true
-    print "[ALARM][Rocker] 涂胶超时! 已等待 ", round(elapsed, 1), "s > 上限 ", maxOpen, "s"
-
-    if rule = "Scrap"
+if @.GlueStartTime >= 0 and maxOpen > 0
+    var elapsed : real := nowT - @.GlueStartTime
+    if elapsed > maxOpen
+        @.IsGlueExpired := true
         current.OutputGlueScrap += 1
-        if existsObject("ST_DUMP")
-            @.move(ST_DUMP)     // 超时直接报废丢弃
-        else
-            @.delete
+        print "[ALARM][Rocker] 涂胶超时! 已等待 ", round(elapsed, 1), "s > 上限 ", maxOpen, "s | 处置: ", rule
+
+        if rule = "Scrap"
+            if existsObject(to_str(current) + ".ST_DUMP")
+                @.move(current.ST_DUMP)
+            else
+                @.delete
+            end
+            // 废品分流后滑台空载退回并解锁，避免滑台死锁
+            if existsObject(to_str(current) + ".Unlock_ST110_Slide")
+                var mUnlock : object := str_to_obj(to_str(current) + ".Unlock_ST110_Slide")
+                mUnlock.methcall(tSlide)
+            else
+                ?.EntranceLocked := false
+            end
+            return
         end
-    else
-        // Rework 模式：标记超时并继续流转（可在报告中统计返工率）
-        current.OutputGlueScrap += 1
     end
+end
+
+if existsObject(to_str(current) + ".Rob_110R1")
+    waituntil current.Rob_110R1.Empty prio 1
+    @.move(current.Rob_110R1)
+elseif existsObject(to_str(current) + ".ST110B_G")
+    waituntil current.ST110B_G.Empty prio 1
+    @.move(current.ST110B_G)
+else
+    @.move
 end

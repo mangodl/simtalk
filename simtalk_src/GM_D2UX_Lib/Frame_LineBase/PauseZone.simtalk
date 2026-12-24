@@ -28,7 +28,11 @@ for i := 1 to current.NumNodes
         matchZone := true
     end
 
-    if matchZone and obj.hasAttribute("Paused")
-        obj.Paused := doPause
+    if matchZone
+        if obj.hasAttribute("Pause")
+            obj.Pause := doPause
+        elseif obj.hasAttribute("Paused")
+            obj.Paused := doPause
+        end
     end
 next

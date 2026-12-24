@@ -1,0 +1,289 @@
+﻿// =============================================================================
+// Init_Rocker.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.Init_Rocker
+// 功能: Rocker 门槛梁产线专属参数注入与三口径切换：
+//       - 读取 cfg_RKR_ST120 (46_NoWeld / 50_SingleJig / 50_SlideTable)
+//       - 精确区分机器人抓枪 (2.8s/点) 与 ST115_R 固定焊枪 (2.4s/点)
+//       - 注入 ST100_G / ST008_A 涂胶 / ST110A/B_G 双工位滑台 / ST115_R / ST120_G 节拍
+//       - 复位 ST100_G / ST110_Slide / Rob_120R1 互锁，并按 RKR_Workers (1/2/3人) 动态分配 TM2/TM3
+// =============================================================================
+
+var pTbl : object := root.tbl_Params
+
+var cfgMode      : string  := "46_NoWeld"
+var tSpotRob     : real    := 2.8
+var tSpotPed     : real    := 2.4
+var tClamp       : real    := 2.5
+var tPick        : real    := 4.5
+var tPlace       : real    := 4.5
+var tLoad1       : real    := 13.0
+var tLoad2       : real    := 10.0
+var tLoad3Unload : real    := 19.0
+var sST100       : integer := 12
+var tSealer      : real    := 7.8
+var tSlide       : real    := 4.0
+var sST110B      : integer := 17
+var sST115       : integer := 17
+var sExtra       : integer := 4
+var nWorkers     : integer := 2
+
+if pTbl /= void
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("cfg_RKR_ST120") > 0)
+        cfgMode := pTbl["Value", "cfg_RKR_ST120"]
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_robot") > 0)
+        tSpotRob := str_to_num(pTbl["Value", "t_spot_robot"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_pedestal") > 0)
+        tSpotPed := str_to_num(pTbl["Value", "t_spot_pedestal"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_clamp") > 0)
+        tClamp := str_to_num(pTbl["Value", "t_clamp"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_pick") > 0)
+        tPick := str_to_num(pTbl["Value", "t_pick"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_place") > 0)
+        tPlace := str_to_num(pTbl["Value", "t_place"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_OP_Load1") > 0)
+        tLoad1 := str_to_num(pTbl["Value", "RKR_OP_Load1"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_OP_Load2") > 0)
+        tLoad2 := str_to_num(pTbl["Value", "RKR_OP_Load2"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_OP_Load3_Unload") > 0)
+        tLoad3Unload := str_to_num(pTbl["Value", "RKR_OP_Load3_Unload"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST100_Spots") > 0)
+        sST100 := str_to_num(pTbl["Value", "RKR_ST100_Spots"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST008_SealerTime") > 0)
+        tSealer := str_to_num(pTbl["Value", "RKR_ST008_SealerTime"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Slide_Shift") > 0)
+        tSlide := str_to_num(pTbl["Value", "RKR_Slide_Shift"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST110B_Spots") > 0)
+        sST110B := str_to_num(pTbl["Value", "RKR_ST110B_Spots"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST115_Spots") > 0)
+        sST115 := str_to_num(pTbl["Value", "RKR_ST115_Spots"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_ST120_ExtraSpots") > 0)
+        sExtra := str_to_num(pTbl["Value", "RKR_ST120_ExtraSpots"])
+    end
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Workers") > 0)
+        nWorkers := str_to_num(pTbl["Value", "RKR_Workers"])
+    end
+end
+
+if cfgMode /= "50_SingleJig" and cfgMode /= "50_SlideTable"
+    cfgMode := "46_NoWeld"
+end
+current.LineMode    := cfgMode
+current.WorkerCount := max(1, nWorkers)
+
+// 1. 100R1 焊接与涂胶区 (ST100_G_Load -> ST100_G -> Rob_100R1 -> ST008_A -> ST110A_G)
+//    单循环总计: 39.1 + 7.5 + 7.8 + 7.5(放件) + 3.0(返回) = 64.9s
+if existsObject(to_str(current) + ".ST100_G_Load")
+    ST100_G_Load.ProcTime := tLoad1
+    ST100_G_Load.ExitCtrl := "OnExit_ST100_Load"
+end
+if existsObject(to_str(current) + ".ST100_G")
+    ST100_G.SpotCount      := sST100
+    ST100_G.ClampTime      := tClamp
+    // 夹紧(2.5) + 12点焊(33.6) + 焊枪接近/退回(3.0) = 39.1s
+    ST100_G.ProcTime       := sST100 * tSpotRob + tClamp + 3.0
+    ST100_G.EntranceLocked := false
+end
+if existsObject(to_str(current) + ".Rob_100R1")
+    // 抓件(4.5) + 移至涂胶枪位(3.0) = 7.5s
+    if Rob_100R1.hasAttribute("ProcTime")
+        Rob_100R1.ProcTime := tPick + 3.0
+    end
+end
+if existsObject(to_str(current) + ".ST008_A")
+    ST008_A.ProcTime := tSealer
+    ST008_A.ExitCtrl := "OnSealerExit_ST008"
+end
+
+// 2. ST110A/B_G 双工位滑台 + 110R1 焊接区
+//    单循环总计: 滑台进(4.0) + 夹紧焊17点(50.1) + 110R1清枪(3.0) + 120R1抓出(6.0) + 滑台出(4.0) = 67.1s
+if existsObject(to_str(current) + ".ST110A_G")
+    ST110A_G.ProcTime := tLoad2
+end
+if existsObject(to_str(current) + ".ST110_Slide")
+    ST110_Slide.ProcTime       := tSlide
+    ST110_Slide.EntranceCtrl   := "OnEnter_ST110_Slide"
+    ST110_Slide.ExitCtrl       := "CheckGlueOpenTime_ST110B"
+    ST110_Slide.EntranceLocked := false
+end
+if existsObject(to_str(current) + ".ST110B_G")
+    ST110B_G.SpotCount := sST110B
+    ST110B_G.ClampTime := tClamp
+    // 夹紧(2.5) + 17点焊(47.6) = 50.1s
+    ST110B_G.ProcTime  := sST110B * tSpotRob + tClamp
+end
+if existsObject(to_str(current) + ".Rob_110R1")
+    // 110R1 焊枪接近/退回安全位 = 3.0s (ST110B_G + Rob_110R1 = 53.1s)
+    if Rob_110R1.hasAttribute("ProcTime")
+        Rob_110R1.ProcTime := 3.0
+    end
+end
+
+// 3. 120R1 固定枪补焊 + ST120_G 三口径末序区
+//    - 46_NoWeld:     6.0 + 43.8 + 0.0  + 4.5 + 5.0 = 59.3s (瓶颈在 ST110B_G 67.1s -> 53.7 Gross JPH)
+//    - 50_SlideTable: 6.0 + 43.8 + 13.7 + 4.5 + 5.0 = 73.0s (49.3 Gross JPH)
+//    - 50_SingleJig:  6.0 + 43.8 + 24.7 + 4.5 + 5.0 = 84.0s (42.9 Gross JPH)
+if existsObject(to_str(current) + ".Rob_120R1")
+    if Rob_120R1.hasAttribute("ProcTime")
+        Rob_120R1.ProcTime := 6.0
+    end
+    Rob_120R1.EntranceCtrl   := "OnEnter_Rob120"
+    Rob_120R1.ExitCtrl       := "OnExit_Rob120"
+    Rob_120R1.EntranceLocked := false
+end
+if existsObject(to_str(current) + ".ST115_R")
+    ST115_R.SpotCount := sST115
+    ST115_R.ClampTime := 3.0
+    // 固定焊枪按 2.4s/点 + 姿态到位(3.0) = 43.8s
+    ST115_R.ProcTime  := sST115 * tSpotPed + 3.0
+end
+if existsObject(to_str(current) + ".ST120_G_Weld")
+    if cfgMode = "50_SingleJig"
+        ST120_G_Weld.SpotCount := sExtra
+        ST120_G_Weld.ClampTime := tClamp
+        // 单夹具无滑台: 120R1 必须等人工上件3 (11.0s) + 夹紧补焊4点 (13.7s) = 24.7s
+        ST120_G_Weld.ProcTime  := 11.0 + sExtra * tSpotRob + tClamp
+    elseif cfgMode = "50_SlideTable"
+        ST120_G_Weld.SpotCount := sExtra
+        ST120_G_Weld.ClampTime := tClamp
+        // 双工位滑台: 人工上件3在滑台外侧并行隐藏，120R1 仅增补焊4点 (13.7s)
+        ST120_G_Weld.ProcTime  := sExtra * tSpotRob + tClamp
+    else
+        ST120_G_Weld.SpotCount := 0
+        ST120_G_Weld.ClampTime := 0.0
+        ST120_G_Weld.ProcTime  := 0.0
+    end
+end
+if existsObject(to_str(current) + ".ST120_G_Mark")
+    ST120_G_Mark.ProcTime := tPlace
+    ST120_G_Mark.ExitCtrl := "OnExit_ST120_Mark"
+end
+if existsObject(to_str(current) + ".ST120_G_Unload")
+    if cfgMode = "50_SingleJig"
+        ST120_G_Unload.ProcTime := max(4.0, tLoad3Unload - 11.0)
+    else
+        ST120_G_Unload.ProcTime := tLoad3Unload
+    end
+    ST120_G_Unload.ExitCtrl := "OnExit_ST120_Unload"
+end
+
+// 4. 动态绑定 Broker / Workplace 到当前运行实例，并按 RKR_Workers (1/2/3人) 配置 TM2 / TM3
+var wTM2 : integer := 1
+var wTM3 : integer := 1
+if nWorkers <= 1
+    wTM2 := 1
+    wTM3 := 0
+elseif nWorkers = 2
+    wTM2 := 1
+    wTM3 := 1
+else
+    wTM2 := nWorkers - 1
+    wTM3 := 1
+end
+
+if existsObject(to_str(current) + ".Broker_RKR1")
+    if existsObject(to_str(current) + ".TM2")
+        if TM2.hasAttribute("BrokerPath")
+            TM2.BrokerPath := current.Broker_RKR1
+        elseif TM2.hasAttribute("Broker")
+            TM2.Broker := current.Broker_RKR1
+        end
+    end
+    if existsObject(to_str(current) + ".ST100_G_Load") and ST100_G_Load.hasAttribute("Imp")
+        ST100_G_Load.Imp.Active     := true
+        ST100_G_Load.Imp.BrokerPath := current.Broker_RKR1
+    end
+    if existsObject(to_str(current) + ".ST110A_G") and ST110A_G.hasAttribute("Imp")
+        ST110A_G.Imp.Active     := true
+        ST110A_G.Imp.BrokerPath := current.Broker_RKR1
+    end
+end
+
+if existsObject(to_str(current) + ".Broker_RKR2")
+    if existsObject(to_str(current) + ".TM3")
+        if TM3.hasAttribute("BrokerPath")
+            TM3.BrokerPath := current.Broker_RKR2
+        elseif TM3.hasAttribute("Broker")
+            TM3.Broker := current.Broker_RKR2
+        end
+    end
+end
+
+// 1人巡回模式: ST120_G_Unload 改由 Broker_RKR1 (TM2) 统一响应；2~3人模式由 Broker_RKR2 (TM3) 专管
+if existsObject(to_str(current) + ".ST120_G_Unload") and ST120_G_Unload.hasAttribute("Imp")
+    ST120_G_Unload.Imp.Active := true
+    if nWorkers <= 1 and existsObject(to_str(current) + ".Broker_RKR1")
+        ST120_G_Unload.Imp.BrokerPath := current.Broker_RKR1
+    elseif existsObject(to_str(current) + ".Broker_RKR2")
+        ST120_G_Unload.Imp.BrokerPath := current.Broker_RKR2
+    end
+end
+
+if existsObject(to_str(current) + ".WP_Load1") and existsObject(to_str(current) + ".ST100_G_Load")
+    if WP_Load1.hasAttribute("Station")
+        WP_Load1.Station := current.ST100_G_Load
+    elseif WP_Load1.hasAttribute("SupportedStation")
+        WP_Load1.SupportedStation := current.ST100_G_Load
+    elseif WP_Load1.hasAttribute("Obj")
+        WP_Load1.Obj := current.ST100_G_Load
+    end
+end
+if existsObject(to_str(current) + ".WP_Load2") and existsObject(to_str(current) + ".ST110A_G")
+    if WP_Load2.hasAttribute("Station")
+        WP_Load2.Station := current.ST110A_G
+    elseif WP_Load2.hasAttribute("SupportedStation")
+        WP_Load2.SupportedStation := current.ST110A_G
+    elseif WP_Load2.hasAttribute("Obj")
+        WP_Load2.Obj := current.ST110A_G
+    end
+end
+if existsObject(to_str(current) + ".WP_Unload") and existsObject(to_str(current) + ".ST120_G_Unload")
+    if WP_Unload.hasAttribute("Station")
+        WP_Unload.Station := current.ST120_G_Unload
+    elseif WP_Unload.hasAttribute("SupportedStation")
+        WP_Unload.SupportedStation := current.ST120_G_Unload
+    elseif WP_Unload.hasAttribute("Obj")
+        WP_Unload.Obj := current.ST120_G_Unload
+    end
+end
+
+if existsObject(to_str(current) + ".TM2")
+    if TM2.hasAttribute("getCreationTable") and TM2.hasAttribute("setCreationTable")
+        var ct2 : table
+        ct2.create
+        TM2.getCreationTable(ct2)
+        if ct2.YDim >= 1
+            ct2[2, 1] := wTM2
+            TM2.setCreationTable(ct2)
+        end
+    end
+end
+if existsObject(to_str(current) + ".TM3")
+    if TM3.hasAttribute("getCreationTable") and TM3.hasAttribute("setCreationTable")
+        var ct3 : table
+        ct3.create
+        TM3.getCreationTable(ct3)
+        if ct3.YDim >= 1
+            ct3[2, 1] := wTM3
+            TM3.setCreationTable(ct3)
+        end
+    end
+end
+
+print "[Init_Rocker] Rocker 产线配置完成 | 模式: ", current.LineMode,
+      " | ST100=", sST100, "点, ST110B=", sST110B, "点, ST115=", sST115,
+      "点, ST120补焊=", ST120_G_Weld.SpotCount,
+      "点 | 操作员: TM2=", wTM2, "人, TM3=", wTM3, "人 (总计 ", current.WorkerCount, "人)"

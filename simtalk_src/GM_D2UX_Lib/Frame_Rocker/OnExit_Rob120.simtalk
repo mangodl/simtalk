@@ -1,0 +1,22 @@
+﻿// =============================================================================
+// OnExit_Rob120.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnExit_Rob120
+// 功能: 120R1 抓件退出 ST110B_G 滑台安全区进入 ST115_R 后，异步触发双工位滑台退回外侧
+//       (耗时 RKR_Slide_Shift = 4.0s，与 120R1 固定枪焊接完全并行，不额外拖慢 120R1)。
+// 挂载位置: Rob_120R1.ExitCtrl
+// =============================================================================
+
+@.move
+
+var pTbl   : object := root.tbl_Params
+var tSlide : real   := 4.0
+if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("RKR_Slide_Shift") > 0)
+    tSlide := str_to_num(pTbl["Value", "RKR_Slide_Shift"])
+end
+
+if existsObject(to_str(current) + ".Unlock_ST110_Slide")
+    var mUnlock : object := str_to_obj(to_str(current) + ".Unlock_ST110_Slide")
+    mUnlock.methcall(tSlide)
+elseif existsObject(to_str(current) + ".ST110_Slide")
+    current.ST110_Slide.EntranceLocked := false
+end

@@ -14,17 +14,18 @@ simtalk/
 ├── scripts/
 │   └── watch_and_sync.py                 # (Windows 可选) COM 监听热更新脚本，Ctrl+S 自动同步
 └── simtalk_src/
-    ├── script_map.csv                    # 模型对象路径 <-> 源码文件路径映射表（共 23 个脚本）
+    ├── script_map.csv                    # 模型对象路径 <-> 源码文件路径映射表（共 31 个脚本）
     ├── Tool_Sync/
     │   ├── Tool_Bootstrap_GM_D2UX.simtalk # 【首次/升级一键运行】自动创建类库、Magna HMI 面板并同步基础源码
     │   ├── Tool_Build_Line_Pocket.simtalk # 【产线1：Pocket 一键落位】自动构建 Pocket 工位拓扑与 2D 布局并落位 Frame_Main 右侧画布
+    │   ├── Tool_Build_Line_Rocker.simtalk # 【产线2：Rocker 一键落位】自动构建 Rocker 三机/涂胶/滑台/三口径拓扑并落位 Frame_Main
     │   ├── Tool_ImportAll.simtalk         # 一键从 simtalk_src 导入全部脚本到 ClassLibrary
     │   └── Tool_ExportAll.simtalk         # 一键从 ClassLibrary 导出备份到 simtalk_src
     └── GM_D2UX_Lib/                      # 类库全部 SimTalk 2.0 源码（只同步类库，靠继承生效）
         ├── Frame_Main/                   # 全局初始化、KPI汇总、Magna HMI 交互调度与全局统计图汇总
         ├── Frame_LineBase/               # 产线初始化、复位、安全区联动暂停、9项状态统计采集
         ├── Frame_Pocket/                 # Pocket 双口径注入、转台/120R1互锁、视觉 NG 分流与下料计产
-        ├── Frame_Rocker/                 # Rocker 涂胶时间戳与 Open Time 超时校验
+        ├── Frame_Rocker/                 # Rocker 三口径注入、100R1/滑台/120R1互锁、涂胶时间戳与 Open Time 防死锁分流
         ├── St_WeldBase/                  # 干涉区互斥锁 + 双层电极帽修磨/换帽与 Zone 计数
         ├── St_Turntable_180/             # 180° 双工位转台 PLC 互锁
         └── St_SlideTable_2Pos/           # 双工位滑台 PLC 互锁

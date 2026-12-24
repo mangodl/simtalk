@@ -1,10 +1,40 @@
 ﻿// =============================================================================
-// OnSealerExit_ST008.simtalk
-// 对象路径: .GM_D2UX_Lib.Frame_Rocker.OnSealerExit_ST008
-// 功能: Rocker ST008_A 涂胶完成出站时，为工件写入涂胶时间戳（GlueStartTime）
-// 使用: 挂载到 ST008_A 涂胶工位的 ExitCtrl
+// OnSealerExit_ST008.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnSealerExit_ST008
+// 功能: Rocker ST008_A 涂胶 (267mm 2道) 完成出站：
+//       1) 为工件写入涂胶时间戳 GlueStartTime (用于 ST110B_G Open Time 超时监控)
+//       2) 100R1 移至 ST110A_G 放件 (7.5s) -> 等待 ST110A_G 空位放件 -> 空载返回 Home (3.0s)
+//       3) 释放 ST100_G 入口互锁，允许 100R1 开始下一件焊接循环
+// 挂载位置: ST008_A.ExitCtrl
 // =============================================================================
 
-@.GlueStartTime := EventController.SimTime
+var ec : object := root.EventController
+if ec /= void
+    @.GlueStartTime := ec.SimTime
+else
+    @.GlueStartTime := 0
+end
 @.IsGlueExpired := false
+
+var pTbl    : object := root.tbl_Params
+var tPlaceA : real   := 7.5
+var tRet100 : real   := 3.0
+
+if pTbl /= void
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_place") > 0)
+        tPlaceA := str_to_num(pTbl["Value", "t_place"]) + 3.0
+    end
+end
+
+// 100R1 抓涂胶件移至 ST110A_G 并放件（若 ST110A_G 尚有前件未滑出则自然等待阻塞）
+wait tPlaceA
+if existsObject(to_str(current) + ".ST110A_G")
+    waituntil current.ST110A_G.Empty prio 1
+end
 @.move
+
+// 100R1 松爪并空载返回 ST100_G Home 位，释放 100R1 独占锁
+wait tRet100
+if existsObject(to_str(current) + ".ST100_G")
+    current.ST100_G.EntranceLocked := false
+end

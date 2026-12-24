@@ -48,7 +48,9 @@ for i := 1 to current.NumNodes
     end
     // 复位异常残留的 Paused 与入口互锁状态（仅对工位/缓存/机器人，跳过 Source/Drain 等无入口对象）
     if icn = "place" or icn = "station" or icn = "singleproc" or icn = "nwiobuffer" or icn = "buffer" or icn = "nwroboter" or icn = "pickandplace" or icn = "nwassembly" or icn = "assemblystation"
-        if obj.hasAttribute("Paused")
+        if obj.hasAttribute("Pause")
+            obj.Pause := false
+        elseif obj.hasAttribute("Paused")
             obj.Paused := false
         end
         if obj.hasAttribute("EntranceLocked")

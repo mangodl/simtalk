@@ -1,0 +1,771 @@
+﻿// =============================================================================
+// Tool_Build_Line_Rocker.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
+// 用途: 幂等一键搭建 GM D2UX Rocker 门槛梁产线的完整工位拓扑与 2D CAD 比例布局：
+//       1) 在 .GM_D2UX_Lib.Lines_HMI.Frame_Rocker 内搭建 1:1 对应总布置图
+//          (LO-SMLF-GM-D2UX_ROCKER-GENERAL LAYOUT.pdf / bg_rocker_layout_760.png) 的 2D 拓扑
+//       2) 自动连接全部 17 条物料流 Connector、100R1 焊涂胶闭环锁、ST110A/B_G 双工位滑台互锁、
+//          涂胶 Open Time 超时分流 (ST_DUMP)、120R1 串行独占锁与 ST120_G 三口径末序切换
+//       3) 配置 TM2/TM3 双操作员池 + Broker_RKR1/RKR2 + WP_Load1/WP_Load2/WP_Unload +
+//          全线步行走廊 (FP_Corr12 4.0m + FP_Corr23 3.0m)，一键支持 RKR_Workers = 1 / 2 / 3 人切换
+//       4) 将 Line_Rocker 实例化落位到 Frame_Main 右侧主画布区 (820, 1120，位于 Line_Pocket 下方)，
+//          自动绑定左侧 HMI 的 WorkerChart_TM2 与 WorkerChart_TM3，并自动执行 Tool_ImportAll
+// 使用: 在模型中新建临时 Method，粘贴全文后按 F5 运行（可重复运行，幂等不重复建对象/连线）
+// =============================================================================
+
+if modelFile = ""
+    print "[ERROR] 请先将模型保存到 <repo>/model/GM_D2UX_Main.spp 后再运行本脚本！"
+    return
+end
+
+if not existsObject(".GM_D2UX_Lib")
+    print "[ERROR] 未找到 .GM_D2UX_Lib，请先运行 Tool_Bootstrap_GM_D2UX.simtalk！"
+    return
+end
+
+// =============================================================================
+// 1. 自动识别 GM_D2UX_Lib 5 文件夹归类路径（兼容平铺结构）
+// =============================================================================
+var pMUs, pSt, pBuf, pRes, pLines : string
+if existsObject(".GM_D2UX_Lib.MUs")
+    pMUs := ".GM_D2UX_Lib.MUs"
+else
+    pMUs := ".GM_D2UX_Lib"
+end
+if existsObject(".GM_D2UX_Lib.Stations_Weld")
+    pSt := ".GM_D2UX_Lib.Stations_Weld"
+else
+    pSt := ".GM_D2UX_Lib"
+end
+if existsObject(".GM_D2UX_Lib.Buffers_Racks")
+    pBuf := ".GM_D2UX_Lib.Buffers_Racks"
+else
+    pBuf := ".GM_D2UX_Lib"
+end
+if existsObject(".GM_D2UX_Lib.Resources")
+    pRes := ".GM_D2UX_Lib.Resources"
+else
+    pRes := ".GM_D2UX_Lib"
+end
+if existsObject(".GM_D2UX_Lib.Lines_HMI")
+    pLines := ".GM_D2UX_Lib.Lines_HMI"
+else
+    pLines := ".GM_D2UX_Lib"
+end
+
+if (not existsObject(pLines + ".Frame_Main")) or (not existsObject(pLines + ".Frame_Rocker"))
+    print "[ERROR] 未找到 Frame_Main 或 Frame_Rocker，请先运行 Tool_Bootstrap_GM_D2UX.simtalk！"
+    return
+end
+
+var fMain   : object := str_to_obj(pLines + ".Frame_Main")
+var fRkr    : object := str_to_obj(pLines + ".Frame_Rocker")
+var pMain   : string := pLines + ".Frame_Main"
+var pRkr    : string := pLines + ".Frame_Rocker"
+
+var clsMuRkr  : object := str_to_obj(pMUs + ".MU_RKR_Part")
+var clsStWeld : object := str_to_obj(pSt  + ".St_WeldBase")
+var clsRack   : object := str_to_obj(pBuf + ".Rack_Kanban")
+var clsRob    : object := str_to_obj(pRes + ".Rob_Fanuc210F")
+var clsOp     : object := str_to_obj(pRes + ".Op_LineWorker")
+
+// =============================================================================
+// 2. 自动扫描 Plant Simulation 原生基类（兼容中英文版与 16~2404）
+// =============================================================================
+var clsSource, clsDrain, clsStation, clsConnector : object
+var clsWorkerPool, clsBroker, clsWorkplace, clsFootPath : object
+var clsMethod : object
+
+var lib : object := str_to_obj(".GM_D2UX_Lib")
+var folderIcn : string := lib.InternalClassName
+var i, j : integer
+var n1, n2 : object
+var icn, nmRaw, nmLower : string
+
+for i := 1 to basis.numNodes
+    n1 := basis.node(i)
+    if n1.Name = "GM_D2UX_Lib" or n1.Name = "Models" or n1.Name = "模型" or n1.Name = "UserObjects" or n1.Name = "用户对象" or n1.Name = "流体" or n1.Name = "Fluids"
+        continue
+    end
+    if n1.InternalClassName /= folderIcn
+        continue
+    end
+
+    for j := 1 to n1.numNodes
+        n2 := n1.node(j)
+        icn     := strToLower(n2.InternalClassName)
+        nmRaw   := n2.Name
+        nmLower := strToLower(nmRaw)
+
+        if (icn = "source" or icn = "quelle" or nmLower = "source" or nmRaw = "源") and clsSource = void
+            clsSource := n2
+        elseif (icn = "drain" or icn = "senke" or nmLower = "drain" or nmRaw = "终结" or nmRaw = "排空") and clsDrain = void
+            clsDrain := n2
+        elseif (icn = "place" or icn = "station" or icn = "singleproc") and clsStation = void
+            clsStation := n2
+        elseif (icn = "connector" or icn = "kante" or nmLower = "connector" or nmRaw = "连接器") and clsConnector = void
+            clsConnector := n2
+        elseif (icn = "nwworkerpool" or icn = "workerpool" or nmLower = "workerpool" or nmRaw = "工人池") and clsWorkerPool = void
+            clsWorkerPool := n2
+        elseif (icn = "nwbroker" or icn = "broker" or nmLower = "broker" or nmRaw = "中介器") and clsBroker = void
+            clsBroker := n2
+        elseif (icn = "nwworkplace" or icn = "workplace" or nmLower = "workplace" or nmRaw = "工作区" or nmRaw = "工作台") and clsWorkplace = void
+            clsWorkplace := n2
+        elseif (icn = "nwfootpath" or icn = "footpath" or nmLower = "footpath" or nmRaw = "人行道") and clsFootPath = void
+            clsFootPath := n2
+        elseif icn = "method" and clsMethod = void
+            clsMethod := n2
+        end
+    next
+next
+
+if clsSource = void or clsDrain = void or clsStation = void or clsConnector = void or clsMethod = void
+    print "[ERROR] 未能自动匹配到全部核心物料流原生基类 (Source/Drain/Station/Connector/Method)！"
+    return
+end
+
+print "=== 开始搭建 Rocker 门槛梁产线工位拓扑与 2D 布局 -> ", pRkr, " ==="
+
+if fRkr.hasAttribute("ShowGrid")
+    fRkr.ShowGrid := false
+end
+fRkr.LineMode    := "46_NoWeld"
+fRkr.WorkerCount := 2
+
+var tmpObj : object
+
+// =============================================================================
+// 3. 在 Frame_Rocker 内创建/定位全部 2D 实体对象 (1:1 对齐 bg_rocker_layout_760.png)
+//    CAD 底图尺寸: 760 x 603 px
+//    - 左区 (Zone 1): Rack_In_RKR1 -> ST100_G_Load -> ST100_G(12点) -> Rob_100R1 -> ST008_A(涂胶)
+//    - 中区 (Zone 1): ST110A_G(上件2) -> ST110_Slide(双工位滑台 + OpenTime校验/ST_DUMP) -> ST110B_G(17点) -> Rob_110R1
+//    - 右区 (Zone 2): Rob_120R1 -> ST115_R(固定枪17点) -> ST120_G_Weld(0/4点) -> ST120_G_Mark -> ST120_G_Unload -> Rack_FG_RKR
+//    - 底部走廊: WP_Load1 <-> FP_Corr12(4.0m) <-> WP_Load2 <-> FP_Corr23(3.0m) <-> WP_Unload
+//    - 右外缘后台区 (x=860..960): 方法、统计表、Source/Drain、Broker_RKR1/RKR2、TM2/TM3
+// =============================================================================
+
+// 3.1 将所有继承方法、统计表与 Rocker 专属控制方法收纳至 CAD 外缘右侧 (x=860..960)
+//     先彻底清理 Frame_Rocker 内部所有旧 Connector（物料流 + 人行道），再重建 Rob_110R1 / Rob_120R1
+//     以彻底刷新 PickAndPlace 内部角度表 (Angles Table) 并消除残留旧连线
+var cIdx : integer
+var cObj : object
+if clsConnector.hasAttribute("NumChildren")
+    for cIdx := clsConnector.NumChildren downto 1
+        cObj := clsConnector.childNo(cIdx)
+        if cObj.location = fRkr
+            cObj.deleteObject
+        end
+    next
+end
+if existsObject(pRkr + ".Rob_110R1")
+    str_to_obj(pRkr + ".Rob_110R1").deleteObject
+end
+if existsObject(pRkr + ".Rob_120R1")
+    str_to_obj(pRkr + ".Rob_120R1").deleteObject
+end
+if existsObject(pRkr + ".FP_W3")
+    str_to_obj(pRkr + ".FP_W3").deleteObject
+end
+
+var baseObjs : string[]  := ["Init_Line", "Reset_Line", "PauseZone", "Refresh_Charts", "tbl_StatRobots", "tbl_StatStations"]
+var baseObjY : integer[] := [60, 120, 180, 240, 300, 360]
+for i := 1 to baseObjs.Dim
+    if existsObject(pRkr + "." + baseObjs[i])
+        tmpObj := str_to_obj(pRkr + "." + baseObjs[i])
+        tmpObj.XPos := 860
+        tmpObj.YPos := baseObjY[i]
+    end
+next
+
+var rkrMeths : string[]  := ["Init_Rocker", "OnExit_ST100_Load", "OnSealerExit_ST008", "OnEnter_ST110_Slide", "CheckGlueOpenTime_ST110B", "Unlock_ST110_Slide", "OnEnter_Rob120", "OnExit_Rob120", "OnExit_ST120_Mark", "OnExit_ST120_Unload"]
+var rkrMethY : integer[] := [40, 100, 160, 220, 280, 340, 400, 460, 520, 580]
+for i := 1 to rkrMeths.Dim
+    if existsObject(pRkr + "." + rkrMeths[i])
+        tmpObj := str_to_obj(pRkr + "." + rkrMeths[i])
+    else
+        tmpObj := clsMethod.createObject(fRkr, 960, rkrMethY[i])
+        tmpObj.Name := rkrMeths[i]
+    end
+    tmpObj.XPos := 960
+    tmpObj.YPos := rkrMethY[i]
+next
+
+// 3.2 来料源与线边来料架
+var oSrc : object
+if existsObject(pRkr + ".Source_RKR")
+    oSrc := str_to_obj(pRkr + ".Source_RKR")
+else
+    oSrc := clsSource.createObject(fRkr, 860, 420)
+    oSrc.Name := "Source_RKR"
+end
+oSrc.XPos := 860
+oSrc.YPos := 420
+if oSrc.hasAttribute("Path")
+    oSrc.Path := clsMuRkr
+elseif oSrc.hasAttribute("MU")
+    oSrc.MU := clsMuRkr
+end
+if oSrc.hasAttribute("Interval")
+    oSrc.Interval := 0
+end
+
+var oRackIn : object
+if existsObject(pRkr + ".Rack_In_RKR1")
+    oRackIn := str_to_obj(pRkr + ".Rack_In_RKR1")
+else
+    oRackIn := clsRack.createObject(fRkr, 75, 455)
+    oRackIn.Name := "Rack_In_RKR1"
+end
+oRackIn.XPos := 75
+oRackIn.YPos := 455
+if oRackIn.hasAttribute("Capacity")
+    oRackIn.Capacity := 4
+end
+oRackIn.PartNo      := "BSH93196+bqf41998+brc52207+4020116"
+oRackIn.BoxCapacity := 80
+oRackIn.RackSlots   := 2
+
+// 3.3 左区 (Zone 1): ST100_G 上件1 + 100R1 12点焊 + ST008_A 涂胶 (精确对齐 bg_rocker_layout_760.png)
+var oSt100Load : object
+if existsObject(pRkr + ".ST100_G_Load")
+    oSt100Load := str_to_obj(pRkr + ".ST100_G_Load")
+else
+    oSt100Load := clsStation.createObject(fRkr, 165, 455)
+    oSt100Load.Name := "ST100_G_Load"
+end
+oSt100Load.XPos     := 165
+oSt100Load.YPos     := 455
+oSt100Load.ProcTime := 13.0
+oSt100Load.ExitCtrl := "OnExit_ST100_Load"
+
+var oSt100 : object
+if existsObject(pRkr + ".ST100_G")
+    oSt100 := str_to_obj(pRkr + ".ST100_G")
+else
+    oSt100 := clsStWeld.createObject(fRkr, 215, 425)
+    oSt100.Name := "ST100_G"
+end
+oSt100.XPos           := 215
+oSt100.YPos           := 425
+oSt100.ParamKey       := "RKR_ST100_Spots"
+oSt100.SpotCount      := 12
+oSt100.ClampTime      := 2.5
+oSt100.ProcTime       := 39.1
+oSt100.DresserZone    := "Zone 1"
+oSt100.EntranceLocked := false
+
+var oRob100 : object
+if existsObject(pRkr + ".Rob_100R1")
+    oRob100 := str_to_obj(pRkr + ".Rob_100R1")
+else
+    oRob100 := clsRob.createObject(fRkr, 260, 333)
+    oRob100.Name := "Rob_100R1"
+end
+oRob100.XPos         := 260
+oRob100.YPos         := 333
+oRob100.RobotID      := "100R1"
+oRob100.AssignedZone := "Zone 1"
+if oRob100.hasAttribute("ProcTime")
+    oRob100.ProcTime := 7.5
+end
+
+var oSt008 : object
+if existsObject(pRkr + ".ST008_A")
+    oSt008 := str_to_obj(pRkr + ".ST008_A")
+else
+    oSt008 := clsStation.createObject(fRkr, 140, 215)
+    oSt008.Name := "ST008_A"
+end
+oSt008.XPos     := 140
+oSt008.YPos     := 215
+oSt008.ProcTime := 7.8
+oSt008.ExitCtrl := "OnSealerExit_ST008"
+
+// 3.4 中区 (Zone 1): ST110A_G 上件2 + 双工位滑台 + ST_DUMP + ST110B_G 17点焊 + Rob_110R1
+var oSt110A : object
+if existsObject(pRkr + ".ST110A_G")
+    oSt110A := str_to_obj(pRkr + ".ST110A_G")
+else
+    oSt110A := clsStation.createObject(fRkr, 415, 418)
+    oSt110A.Name := "ST110A_G"
+end
+oSt110A.XPos     := 415
+oSt110A.YPos     := 418
+oSt110A.ProcTime := 10.0
+
+var oSlide : object
+if existsObject(pRkr + ".ST110_Slide")
+    oSlide := str_to_obj(pRkr + ".ST110_Slide")
+else
+    oSlide := clsStation.createObject(fRkr, 415, 360)
+    oSlide.Name := "ST110_Slide"
+end
+oSlide.XPos           := 415
+oSlide.YPos           := 360
+oSlide.ProcTime       := 4.0
+oSlide.EntranceCtrl   := "OnEnter_ST110_Slide"
+oSlide.ExitCtrl       := "CheckGlueOpenTime_ST110B"
+oSlide.EntranceLocked := false
+
+var oDump : object
+if existsObject(pRkr + ".ST_DUMP")
+    oDump := str_to_obj(pRkr + ".ST_DUMP")
+else
+    oDump := clsDrain.createObject(fRkr, 485, 490)
+    oDump.Name := "ST_DUMP"
+end
+oDump.XPos := 485
+oDump.YPos := 490
+
+var oSt110B : object
+if existsObject(pRkr + ".ST110B_G")
+    oSt110B := str_to_obj(pRkr + ".ST110B_G")
+else
+    oSt110B := clsStWeld.createObject(fRkr, 415, 305)
+    oSt110B.Name := "ST110B_G"
+end
+oSt110B.XPos        := 415
+oSt110B.YPos        := 305
+oSt110B.ParamKey    := "RKR_ST110B_Spots"
+oSt110B.SpotCount   := 17
+oSt110B.ClampTime   := 2.5
+oSt110B.ProcTime    := 50.1
+oSt110B.DresserZone := "Zone 1"
+
+var oRob110 : object
+if existsObject(pRkr + ".Rob_110R1")
+    oRob110 := str_to_obj(pRkr + ".Rob_110R1")
+else
+    oRob110 := clsRob.createObject(fRkr, 398, 150)
+    oRob110.Name := "Rob_110R1"
+end
+oRob110.XPos         := 398
+oRob110.YPos         := 150
+oRob110.RobotID      := "110R1"
+oRob110.AssignedZone := "Zone 1"
+if oRob110.hasAttribute("ProcTime")
+    oRob110.ProcTime := 3.0
+end
+
+// 3.5 右区 (Zone 2): Rob_120R1 + ST115_R 固定枪17点 + ST120_G 三口径末序 + 成品料架
+var oRob120 : object
+if existsObject(pRkr + ".Rob_120R1")
+    oRob120 := str_to_obj(pRkr + ".Rob_120R1")
+else
+    oRob120 := clsRob.createObject(fRkr, 575, 340)
+    oRob120.Name := "Rob_120R1"
+end
+oRob120.XPos           := 575
+oRob120.YPos           := 340
+oRob120.RobotID        := "120R1"
+oRob120.AssignedZone   := "Zone 2"
+oRob120.EntranceCtrl   := "OnEnter_Rob120"
+oRob120.ExitCtrl       := "OnExit_Rob120"
+oRob120.EntranceLocked := false
+if oRob120.hasAttribute("ProcTime")
+    oRob120.ProcTime := 6.0
+end
+
+var oSt115 : object
+if existsObject(pRkr + ".ST115_R")
+    oSt115 := str_to_obj(pRkr + ".ST115_R")
+else
+    oSt115 := clsStWeld.createObject(fRkr, 565, 225)
+    oSt115.Name := "ST115_R"
+end
+oSt115.XPos        := 565
+oSt115.YPos        := 225
+oSt115.ParamKey    := "RKR_ST115_Spots"
+oSt115.SpotCount   := 17
+oSt115.ClampTime   := 3.0
+oSt115.ProcTime    := 43.8
+oSt115.DresserZone := "Zone 2"
+
+var oSt120Weld : object
+if existsObject(pRkr + ".ST120_G_Weld")
+    oSt120Weld := str_to_obj(pRkr + ".ST120_G_Weld")
+else
+    oSt120Weld := clsStWeld.createObject(fRkr, 600, 430)
+    oSt120Weld.Name := "ST120_G_Weld"
+end
+oSt120Weld.XPos        := 600
+oSt120Weld.YPos        := 430
+oSt120Weld.ParamKey    := ""
+oSt120Weld.SpotCount   := 0
+oSt120Weld.ClampTime   := 0.0
+oSt120Weld.ProcTime    := 0.0
+oSt120Weld.DresserZone := "Zone 2"
+
+var oSt120Mark : object
+if existsObject(pRkr + ".ST120_G_Mark")
+    oSt120Mark := str_to_obj(pRkr + ".ST120_G_Mark")
+else
+    oSt120Mark := clsStation.createObject(fRkr, 645, 430)
+    oSt120Mark.Name := "ST120_G_Mark"
+end
+oSt120Mark.XPos     := 645
+oSt120Mark.YPos     := 430
+oSt120Mark.ProcTime := 4.5
+oSt120Mark.ExitCtrl := "OnExit_ST120_Mark"
+
+var oSt120Unload : object
+if existsObject(pRkr + ".ST120_G_Unload")
+    oSt120Unload := str_to_obj(pRkr + ".ST120_G_Unload")
+else
+    oSt120Unload := clsStation.createObject(fRkr, 660, 470)
+    oSt120Unload.Name := "ST120_G_Unload"
+end
+oSt120Unload.XPos     := 660
+oSt120Unload.YPos     := 470
+oSt120Unload.ProcTime := 19.0
+oSt120Unload.ExitCtrl := "OnExit_ST120_Unload"
+
+var oRackFG : object
+if existsObject(pRkr + ".Rack_FG_RKR")
+    oRackFG := str_to_obj(pRkr + ".Rack_FG_RKR")
+else
+    oRackFG := clsRack.createObject(fRkr, 720, 520)
+    oRackFG.Name := "Rack_FG_RKR"
+end
+oRackFG.XPos := 720
+oRackFG.YPos := 520
+if oRackFG.hasAttribute("Capacity")
+    oRackFG.Capacity := 10
+end
+oRackFG.PartNo      := "26503150"
+oRackFG.BoxCapacity := 80
+oRackFG.RackSlots   := 2
+
+var oDrain : object
+if existsObject(pRkr + ".Drain_RKR")
+    oDrain := str_to_obj(pRkr + ".Drain_RKR")
+else
+    oDrain := clsDrain.createObject(fRkr, 860, 480)
+    oDrain.Name := "Drain_RKR"
+end
+oDrain.XPos := 860
+oDrain.YPos := 480
+
+print "[1/5] Rocker 工位、三台机器人、涂胶、滑台与料架 2D 落位完成 (18 个核心对象)"
+
+// =============================================================================
+// 4. 底部操作员走廊: TM2 / TM3 工人池 + Broker_RKR1/2 + 3 个 Workplace + 步行走廊
+//    默认 2 人分工 (TM2=上件1+上件2, TM3=上件3+下料)，可通过 RKR_Workers=1/2/3 一键切换
+// =============================================================================
+var oBroker1, oBroker2, oTM2, oTM3 : object
+var oWpLoad1, oWpLoad2, oWpUnload : object
+var oFpW1, oFpW2, oFpCorr12, oFpCorr23, oFpW3 : object
+
+if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
+    if existsObject(pRkr + ".Broker_RKR1")
+        oBroker1 := str_to_obj(pRkr + ".Broker_RKR1")
+    else
+        oBroker1 := clsBroker.createObject(fRkr, 860, 540)
+        oBroker1.Name := "Broker_RKR1"
+    end
+    oBroker1.XPos := 860
+    oBroker1.YPos := 540
+
+    if existsObject(pRkr + ".Broker_RKR2")
+        oBroker2 := str_to_obj(pRkr + ".Broker_RKR2")
+    else
+        oBroker2 := clsBroker.createObject(fRkr, 860, 600)
+        oBroker2.Name := "Broker_RKR2"
+    end
+    oBroker2.XPos := 860
+    oBroker2.YPos := 600
+
+    if existsObject(pRkr + ".TM2")
+        oTM2 := str_to_obj(pRkr + ".TM2")
+    else
+        oTM2 := clsWorkerPool.createObject(fRkr, 860, 660)
+        oTM2.Name := "TM2"
+    end
+    oTM2.XPos := 860
+    oTM2.YPos := 660
+    if oTM2.hasAttribute("BrokerPath")
+        oTM2.BrokerPath := oBroker1
+    elseif oTM2.hasAttribute("Broker")
+        oTM2.Broker := oBroker1
+    end
+    if oTM2.hasAttribute("getCreationTable") and oTM2.hasAttribute("setCreationTable")
+        var ct2 : table
+        ct2.create
+        oTM2.getCreationTable(ct2)
+        ct2[1, 1] := clsOp
+        ct2[2, 1] := 1
+        oTM2.setCreationTable(ct2)
+    end
+
+    if existsObject(pRkr + ".TM3")
+        oTM3 := str_to_obj(pRkr + ".TM3")
+    else
+        oTM3 := clsWorkerPool.createObject(fRkr, 960, 660)
+        oTM3.Name := "TM3"
+    end
+    oTM3.XPos := 960
+    oTM3.YPos := 660
+    if oTM3.hasAttribute("BrokerPath")
+        oTM3.BrokerPath := oBroker2
+    elseif oTM3.hasAttribute("Broker")
+        oTM3.Broker := oBroker2
+    end
+    if oTM3.hasAttribute("getCreationTable") and oTM3.hasAttribute("setCreationTable")
+        var ct3 : table
+        ct3.create
+        oTM3.getCreationTable(ct3)
+        ct3[1, 1] := clsOp
+        ct3[2, 1] := 1
+        oTM3.setCreationTable(ct3)
+    end
+
+    // 3 处操作员工位 (对齐 CAD 图面人工光幕位置)
+    if existsObject(pRkr + ".WP_Load1")
+        oWpLoad1 := str_to_obj(pRkr + ".WP_Load1")
+    else
+        oWpLoad1 := clsWorkplace.createObject(fRkr, 190, 520)
+        oWpLoad1.Name := "WP_Load1"
+    end
+    oWpLoad1.XPos := 190
+    oWpLoad1.YPos := 520
+    if oWpLoad1.hasAttribute("Station")
+        oWpLoad1.Station := oSt100Load
+    elseif oWpLoad1.hasAttribute("SupportedStation")
+        oWpLoad1.SupportedStation := oSt100Load
+    elseif oWpLoad1.hasAttribute("Obj")
+        oWpLoad1.Obj := oSt100Load
+    end
+
+    if existsObject(pRkr + ".WP_Load2")
+        oWpLoad2 := str_to_obj(pRkr + ".WP_Load2")
+    else
+        oWpLoad2 := clsWorkplace.createObject(fRkr, 415, 470)
+        oWpLoad2.Name := "WP_Load2"
+    end
+    oWpLoad2.XPos := 415
+    oWpLoad2.YPos := 470
+    if oWpLoad2.hasAttribute("Station")
+        oWpLoad2.Station := oSt110A
+    elseif oWpLoad2.hasAttribute("SupportedStation")
+        oWpLoad2.SupportedStation := oSt110A
+    elseif oWpLoad2.hasAttribute("Obj")
+        oWpLoad2.Obj := oSt110A
+    end
+
+    if existsObject(pRkr + ".WP_Unload")
+        oWpUnload := str_to_obj(pRkr + ".WP_Unload")
+    else
+        oWpUnload := clsWorkplace.createObject(fRkr, 640, 525)
+        oWpUnload.Name := "WP_Unload"
+    end
+    oWpUnload.XPos := 640
+    oWpUnload.YPos := 525
+    if oWpUnload.hasAttribute("Station")
+        oWpUnload.Station := oSt120Unload
+    elseif oWpUnload.hasAttribute("SupportedStation")
+        oWpUnload.SupportedStation := oSt120Unload
+    elseif oWpUnload.hasAttribute("Obj")
+        oWpUnload.Obj := oSt120Unload
+    end
+
+    // 为 3 处人工站启用 Importer
+    if oSt100Load.hasAttribute("Imp")
+        oSt100Load.Imp.Active     := true
+        oSt100Load.Imp.BrokerPath := oBroker1
+    end
+    if oSt110A.hasAttribute("Imp")
+        oSt110A.Imp.Active     := true
+        oSt110A.Imp.BrokerPath := oBroker1
+    end
+    if oSt120Unload.hasAttribute("Imp")
+        oSt120Unload.Imp.Active     := true
+        oSt120Unload.Imp.BrokerPath := oBroker2
+    end
+
+    // 人行道网络 (总单程 4.0m + 3.0m = 7.0m，3站往返恰好 14.0m / 14.0s)
+    if clsFootPath /= void
+        if existsObject(pRkr + ".FP_W1")
+            oFpW1 := str_to_obj(pRkr + ".FP_W1")
+        else
+            oFpW1 := clsFootPath.createObject(fRkr, 860, 720)
+            oFpW1.Name := "FP_W1"
+        end
+        oFpW1.XPos := 860
+        oFpW1.YPos := 720
+        if oFpW1.hasAttribute("Length")
+            oFpW1.Length := 1.5
+        end
+
+        if existsObject(pRkr + ".FP_W2")
+            oFpW2 := str_to_obj(pRkr + ".FP_W2")
+        else
+            oFpW2 := clsFootPath.createObject(fRkr, 910, 720)
+            oFpW2.Name := "FP_W2"
+        end
+        oFpW2.XPos := 910
+        oFpW2.YPos := 720
+        if oFpW2.hasAttribute("Length")
+            oFpW2.Length := 1.5
+        end
+
+        if existsObject(pRkr + ".FP_Corr12")
+            oFpCorr12 := str_to_obj(pRkr + ".FP_Corr12")
+        else
+            oFpCorr12 := clsFootPath.createObject(fRkr, 305, 560)
+            oFpCorr12.Name := "FP_Corr12"
+        end
+        oFpCorr12.XPos := 305
+        oFpCorr12.YPos := 560
+        if oFpCorr12.hasAttribute("Length")
+            oFpCorr12.Length := 4.0
+        end
+
+        if existsObject(pRkr + ".FP_Corr23")
+            oFpCorr23 := str_to_obj(pRkr + ".FP_Corr23")
+        else
+            oFpCorr23 := clsFootPath.createObject(fRkr, 530, 560)
+            oFpCorr23.Name := "FP_Corr23"
+        end
+        oFpCorr23.XPos := 530
+        oFpCorr23.YPos := 560
+        if oFpCorr23.hasAttribute("Length")
+            oFpCorr23.Length := 3.0
+        end
+
+        if existsObject(pRkr + ".FP_W3")
+            oFpW3 := str_to_obj(pRkr + ".FP_W3")
+        else
+            oFpW3 := clsFootPath.createObject(fRkr, 960, 720)
+            oFpW3.Name := "FP_W3"
+        end
+        oFpW3.XPos := 960
+        oFpW3.YPos := 720
+        if oFpW3.hasAttribute("Length")
+            oFpW3.Length := 1.5
+        end
+    end
+    print "[2/5] 操作员系统 (TM2/TM3 / Broker_RKR1/2 / 3个Workplace / 7.0m步行走廊) 落位完成"
+else
+    print "[WARN] 未自动匹配到 WorkerPool/Broker/Workplace，已跳过人工模块（可手动拖入后绑定）"
+end
+
+// =============================================================================
+// 5. 重建全部工位拓扑连线 (旧连线已在 3.1 清理，Rob_110R1 / Rob_120R1 已刷新全新角度表)
+//    关键约束: Plant Simulation 中两台 PickAndPlace 不能直连，因此必须为
+//    ST110_Slide -> Rob_110R1 -> ST110B_G -> Rob_120R1 -> ST115_R (严格工位与机器人交替)
+// =============================================================================
+var connFrom : object[] := [oSrc,    oRackIn,    oSt100Load, oSt100,  oRob100, oSt008,  oSt110A, oSlide,  oSlide, oRob110, oSt110B, oRob120, oSt115,     oSt120Weld, oSt120Mark,   oSt120Unload, oRackFG]
+var connTo   : object[] := [oRackIn, oSt100Load, oSt100,     oRob100, oSt008,  oSt110A, oSlide,  oRob110, oDump,  oSt110B, oRob120, oSt115,  oSt120Weld, oSt120Mark, oSt120Unload, oRackFG,      oDrain]
+
+var ci, si : integer
+var aObj, bObj : object
+var isLinked : boolean
+
+for ci := 1 to connFrom.Dim
+    aObj := connFrom[ci]
+    bObj := connTo[ci]
+    if aObj = void or bObj = void
+        continue
+    end
+    isLinked := false
+    if aObj.hasAttribute("NumSucc")
+        for si := 1 to aObj.NumSucc
+            if aObj.Succ(si) = bObj
+                isLinked := true
+                exitloop
+            end
+        next
+    end
+    if not isLinked
+        clsConnector.connect(aObj, bObj)
+    end
+next
+
+// 连接完整步行网络 (WorkerPool 连接方向统一由 WorkerPool 向外指向 FootPath，完全对标 Pocket):
+//   TM2 -> FP_W1 -> WP_Load1 -> FP_Corr12 -> WP_Load2 -> FP_Corr23 -> WP_Unload
+//   TM2 -> FP_W2 -> WP_Load2
+//   TM3 -> FP_W3 -> WP_Unload
+if oTM2 /= void and oTM3 /= void and oWpLoad1 /= void and oWpLoad2 /= void and oWpUnload /= void and oFpW1 /= void and oFpW2 /= void and oFpCorr12 /= void and oFpCorr23 /= void and oFpW3 /= void
+    var fpFrom : object[] := [oTM2,  oFpW1,    oTM2,  oFpW2,    oWpLoad1,  oFpCorr12, oWpLoad2,  oFpCorr23, oTM3,  oFpW3]
+    var fpTo   : object[] := [oFpW1, oWpLoad1, oFpW2, oWpLoad2, oFpCorr12, oWpLoad2,  oFpCorr23, oWpUnload, oFpW3, oWpUnload]
+    for ci := 1 to fpFrom.Dim
+        aObj := fpFrom[ci]
+        bObj := fpTo[ci]
+        isLinked := false
+        if aObj.hasAttribute("NumSucc")
+            for si := 1 to aObj.NumSucc
+                if aObj.Succ(si) = bObj
+                    isLinked := true
+                    exitloop
+                end
+            next
+        end
+        if not isLinked
+            clsConnector.connect(aObj, bObj)
+        end
+    next
+end
+
+print "[3/5] Rocker 拓扑连线重建完成 (17 条物料流边 + 8 段人行道网络，已消除双机器人直连)"
+
+// =============================================================================
+// 6. 将 Line_Rocker 实例化落位到 Frame_Main 右侧主画布区 (820, 1120，位于 Line_Pocket 下方)
+// =============================================================================
+// 清理可能手动误拖入的同名冗余实例 Frame_Main.Frame_Rocker（避免与 Line_Rocker 并存引发工作区未绑定报错）
+if existsObject(pMain + ".Frame_Rocker")
+    print "[WARN] 检测到 Frame_Main 中存在多余的冗余实例 Frame_Rocker（标准实例应为 Line_Rocker），请手动删除 Frame_Main.Frame_Rocker 避免冲突！"
+end
+
+var lineRkr : object
+if existsObject(pMain + ".Line_Rocker")
+    lineRkr := str_to_obj(pMain + ".Line_Rocker")
+else
+    lineRkr := fRkr.createObject(fMain, 820, 1120)
+    lineRkr.Name := "Line_Rocker"
+end
+lineRkr.XPos := 820
+lineRkr.YPos := 1120
+
+if lineRkr.hasAttribute("ShowContent")
+    lineRkr.ShowContent := true
+    print "[4/5] Line_Rocker 已落位 Frame_Main 右侧主画布 (820, 1120) 并开启 ShowContent 实时展示！"
+else
+    print "[4/5] Line_Rocker 已落位 Frame_Main 右侧主画布 (820, 1120)"
+    print "      [提示] 右键 Line_Rocker -> 编辑显示(Edit Display) 勾选【显示内容(Show Content)】即可直接在右侧画布透视 2D 实时动画！"
+end
+
+// 自动将左侧 HMI 的 WorkerChart_TM2 / WorkerChart_TM3 绑定到 Line_Rocker.TM2 / TM3
+if existsObject(pMain + ".WorkerChart_TM2") and existsObject(pMain + ".Line_Rocker.TM2")
+    var wcTM2 : object := str_to_obj(pMain + ".WorkerChart_TM2")
+    if wcTM2.hasAttribute("WorkerPool")
+        wcTM2.WorkerPool := str_to_obj(pMain + ".Line_Rocker.TM2")
+    elseif wcTM2.hasAttribute("InputChannels")
+        wcTM2.InputChannels := wcTM2.InputChannels
+        wcTM2.InputChannels[0, 1] := "Line_Rocker.TM2"
+    end
+end
+if existsObject(pMain + ".WorkerChart_TM3") and existsObject(pMain + ".Line_Rocker.TM3")
+    var wcTM3 : object := str_to_obj(pMain + ".WorkerChart_TM3")
+    if wcTM3.hasAttribute("WorkerPool")
+        wcTM3.WorkerPool := str_to_obj(pMain + ".Line_Rocker.TM3")
+    elseif wcTM3.hasAttribute("InputChannels")
+        wcTM3.InputChannels := wcTM3.InputChannels
+        wcTM3.InputChannels[0, 1] := "Line_Rocker.TM3"
+    end
+end
+
+// =============================================================================
+// 7. 自动调用 Tool_ImportAll 同步全部 31 个 SimTalk 源码（含 10 个 Rocker 脚本）
+// =============================================================================
+if existsObject(pMain + ".Tool_Sync.Tool_ImportAll")
+    print "[5/5] 正在自动执行 Tool_ImportAll 同步全部业务脚本..."
+    var mImp : object := str_to_obj(pMain + ".Tool_Sync.Tool_ImportAll")
+    mImp.execute
+else
+    print "[WARN] 未找到 Tool_Sync.Tool_ImportAll，请手动执行脚本导入"
+end
+
+print "========================================================"
+print "GM D2UX Rocker 产线工位拓扑 + 2D 布局落位全部完成！"
+print "贴图提示: 双击打开 Frame_Rocker 图标编辑器，导入 data/layouts/bg_rocker_layout_760.png 即可 1:1 贴合 CAD 底图"
+print "下一步: 在 Frame_Main 点击左侧 RESET -> START 即可验证静态节拍 (46点≈53.7 JPH / 50点单夹具≈42.9 JPH)"
+print "========================================================"

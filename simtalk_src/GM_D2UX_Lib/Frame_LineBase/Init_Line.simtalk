@@ -90,9 +90,12 @@ for i := 1 to current.NumNodes
     end
 next
 
-// 2.4 调用子产线专属配置钩子（如 Pocket 双口径与固定枪节拍注入）
+// 2.4 调用子产线专属配置钩子（如 Pocket 双口径 / Rocker 三口径与固定枪节拍注入）
 if existsObject(to_str(current) + ".Init_Pocket")
     current.Init_Pocket
+end
+if existsObject(to_str(current) + ".Init_Rocker")
+    current.Init_Rocker
 end
 
 // 3. 初始化本线 Magna 风格统计表表头

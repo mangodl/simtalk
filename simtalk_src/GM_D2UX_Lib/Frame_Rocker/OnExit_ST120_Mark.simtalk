@@ -1,0 +1,25 @@
+﻿// =============================================================================
+// OnExit_ST120_Mark.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnExit_ST120_Mark
+// 功能: 120R1 完成 ST120_G 放件/打标（及 50 点口径下 4 点补焊）后，将成品移交
+//       ST120_G_Unload 人工下料检查台并空载返回 Home 位，释放 Rob_120R1 独占锁。
+// 挂载位置: ST120_G_Mark.ExitCtrl
+// =============================================================================
+
+var pTbl : object := root.tbl_Params
+var tRet : real   := 5.0
+
+if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_mid") > 0)
+    tRet := str_to_num(pTbl["Value", "t_move_mid"]) + 1.5
+end
+
+if existsObject(to_str(current) + ".ST120_G_Unload")
+    waituntil current.ST120_G_Unload.Empty prio 1
+end
+@.move
+
+// 120R1 松爪并空载返回 ST110B_G 等待位，释放 120R1 锁
+wait tRet
+if existsObject(to_str(current) + ".Rob_120R1")
+    current.Rob_120R1.EntranceLocked := false
+end

@@ -1,0 +1,16 @@
+﻿// =============================================================================
+// OnExit_ST100_Load.simtalk
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Rocker.OnExit_ST100_Load
+// 功能: 人工完成 ST100_G 上件 1 后，等待 100R1 空闲返回 Home 位且 ST100_G 空位，
+//       放行工件进入 ST100_G 并立即锁定 ST100_G 入口，保证单台 100R1 同一时刻仅处理 1 件，
+//       同时释放 ST100_G_Load 允许操作员在 100R1 涂胶放件期间并行准备下一件。
+// 挂载位置: ST100_G_Load.ExitCtrl
+// =============================================================================
+
+if existsObject(to_str(current) + ".ST100_G")
+    waituntil (not current.ST100_G.EntranceLocked) and current.ST100_G.Empty prio 1
+    @.move
+    current.ST100_G.EntranceLocked := true
+else
+    @.move
+end
