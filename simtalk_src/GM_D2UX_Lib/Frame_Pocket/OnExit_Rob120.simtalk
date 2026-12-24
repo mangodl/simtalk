@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // OnExit_Rob120.simtalk
 // 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnExit_Rob120
 // 功能: 120R1 从 ST110_Jig2 抓出成品并退出转台安全区进入 ST115_R 后，
@@ -8,6 +8,6 @@
 
 @.move
 
-if existsObject(current.path + ".ST110_G_Turn")
+if existsObject(to_str(current) + ".ST110_G_Turn")
     current.ST110_G_Turn.EntranceLocked := false
 end

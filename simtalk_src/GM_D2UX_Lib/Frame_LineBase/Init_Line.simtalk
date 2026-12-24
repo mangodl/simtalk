@@ -18,18 +18,18 @@ var ptsDress : integer := 300
 var failOn   : boolean := false
 
 if pTbl /= void
-    if pTbl.find({0, 1}..{0, *}, "t_spot_robot")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_robot") > 0)
         tSpotRob := str_to_num(pTbl["Value", "t_spot_robot"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_clamp")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_clamp") > 0)
         tClamp := str_to_num(pTbl["Value", "t_clamp"])
     end
-    if pTbl.find({0, 1}..{0, *}, "Points_per_Dresser")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("Points_per_Dresser") > 0)
         ptsDress := str_to_num(pTbl["Value", "Points_per_Dresser"])
-    elseif pTbl.find({0, 1}..{0, *}, "TipDress_Interval")
+    elseif (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("TipDress_Interval") > 0)
         ptsDress := str_to_num(pTbl["Value", "TipDress_Interval"])
     end
-    if pTbl.find({0, 1}..{0, *}, "Failure_Active")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("Failure_Active") > 0)
         failOn := (str_to_num(pTbl["Value", "Failure_Active"]) = 1)
     end
 end
@@ -52,7 +52,7 @@ for i := 1 to current.NumNodes
     // 2.1 若为 St_WeldBase 派生工位且配置了 ParamKey，则按焊点数/单点时间刷新 ProcTime
     if obj.getAttrNo("ParamKey") > 0 and obj.ParamKey /= ""
         key := obj.ParamKey
-        if pTbl /= void and pTbl.find({0, 1}..{0, *}, key)
+        if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo(key) > 0)
             if obj.getAttrNo("SpotCount") > 0
                 obj.SpotCount := str_to_num(pTbl["Value", key])
                 obj.ClampTime := tClamp
@@ -67,16 +67,9 @@ for i := 1 to current.NumNodes
         obj.TipDressInterval := ptsDress
     end
 
-    // 2.2 同步全局 Failure Active 开关到所有工位/机器人（使用 hasAttribute 检测内置属性）
-    if obj.hasAttribute("Failures")
-        var fList : object := obj.Failures
-        if fList /= void and fList.hasAttribute("Dim")
-            for fIdx := 1 to fList.Dim
-                if fList[fIdx] /= void and fList[fIdx].hasAttribute("Active")
-                    fList[fIdx].Active := failOn
-                end
-            next
-        end
+    // 2.2 同步全局 Failure Active 开关到所有工位/机器人（直接使用内置 FailureActive 开关）
+    if obj.hasAttribute("FailureActive")
+        obj.FailureActive := failOn
     end
 
     // 2.3 同步操作员人数（若命名为 TM1~TM4 独立池则默认保持 1 人；通用池同步 WorkerCount）
@@ -98,12 +91,12 @@ for i := 1 to current.NumNodes
 next
 
 // 2.4 调用子产线专属配置钩子（如 Pocket 双口径与固定枪节拍注入）
-if existsObject(current.path + ".Init_Pocket")
+if existsObject(to_str(current) + ".Init_Pocket")
     current.Init_Pocket
 end
 
 // 3. 初始化本线 Magna 风格统计表表头
-if existsObject(current.path + ".Refresh_Charts")
+if existsObject(to_str(current) + ".Refresh_Charts")
     current.Refresh_Charts
 end
 

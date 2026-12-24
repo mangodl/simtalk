@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // OnExit_ST119.simtalk
 // 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnExit_ST119
 // 功能: 120R1 完成 ST119_T 打标后，将成品放至 ST120_U 下料台并空载返回 Home 位，
@@ -11,23 +11,23 @@ var tPlace : real := 4.5
 var tRet   : real := 5.0
 
 if pTbl /= void
-    if pTbl.find({0, 1}..{0, *}, "t_place")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_place") > 0)
         tPlace := str_to_num(pTbl["Value", "t_place"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_move_mid")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_mid") > 0)
         tRet := str_to_num(pTbl["Value", "t_move_mid"]) + 1.5
     end
 end
 
 // 120R1 放件至 ST120_U 下料台（若下料台尚有前件未取走则自然等待阻塞）
 wait tPlace
-if existsObject(current.path + ".ST120_U")
+if existsObject(to_str(current) + ".ST120_U")
     waituntil current.ST120_U.Empty prio 1
 end
 @.move
 
 // 120R1 松爪并空载返回转台等待位，随后释放 120R1 锁
 wait tRet
-if existsObject(current.path + ".Rob_120R1")
+if existsObject(to_str(current) + ".Rob_120R1")
     current.Rob_120R1.EntranceLocked := false
 end

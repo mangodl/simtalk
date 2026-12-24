@@ -13,13 +13,13 @@ var tDump  : real := 8.0
 var tRet   : real := 3.5
 
 if pTbl /= void
-    if pTbl.find({0, 1}..{0, *}, "PKT_ST118_NGRate")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST118_NGRate") > 0)
         ngRate := str_to_num(pTbl["Value", "PKT_ST118_NGRate"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_ST118_DumpExtra")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST118_DumpExtra") > 0)
         tDump := str_to_num(pTbl["Value", "PKT_ST118_DumpExtra"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_move_mid")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_mid") > 0)
         tRet := str_to_num(pTbl["Value", "t_move_mid"])
     end
 end
@@ -31,12 +31,12 @@ if ngRate > 0 and z_uniform(1, 0, 1) < ngRate
     current.OutputNG += 1
     @.move(ST_DUMP)             // 分流至废品斗，不进入 ST119_T 打标与 ST120_U 下料
     wait tRet                   // 120R1 丢弃后返回 Home 位
-    if existsObject(current.path + ".Rob_120R1")
+    if existsObject(to_str(current) + ".Rob_120R1")
         current.Rob_120R1.EntranceLocked := false
     end
 else
     @.IsNG := false
-    if existsObject(current.path + ".ST119_T")
+    if existsObject(to_str(current) + ".ST119_T")
         waituntil current.ST119_T.Empty prio 1
         @.move(ST119_T)         // 良品进入打标工位
     else

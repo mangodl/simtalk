@@ -947,18 +947,26 @@ if fiObj.hasAttribute("encoding")
     fiObj.encoding := "UTF-8"
 end
 if fiObj.open
+    var lnBuf : string
     codeStr := ""
     firstLine := true
     while not fiObj.eof
+        lnBuf := fiObj.readLn
+        if firstLine and strLpos("//", lnBuf) > 1
+            lnBuf := strCopy(lnBuf, strLpos("//", lnBuf), strlen(lnBuf))
+        end
         if not firstLine
             codeStr += strChr(10)
         end
-        codeStr += fiObj.readLn
+        codeStr += lnBuf
         firstLine := false
     end
     fiObj.close
+    if mImport.hasAttribute("UsingOldSyntax")
+        mImport.UsingOldSyntax := false
+    end
     mImport.program := codeStr
-    print "[6/6] 已写入 Tool_ImportAll，正在自动同步全部 17 个业务脚本..."
+    print "[6/6] 已写入 Tool_ImportAll，正在自动同步全部业务脚本..."
     mImport.execute
 else
     print "[WARN] 无法打开 ", filePath, "，请检查 .spp 是否位于 <repo>/model/ 目录下"
@@ -970,16 +978,24 @@ if fiObj.hasAttribute("encoding")
     fiObj.encoding := "UTF-8"
 end
 if fiObj.open
+    var lnBuf2 : string
     codeStr := ""
     firstLine := true
     while not fiObj.eof
+        lnBuf2 := fiObj.readLn
+        if firstLine and strLpos("//", lnBuf2) > 1
+            lnBuf2 := strCopy(lnBuf2, strLpos("//", lnBuf2), strlen(lnBuf2))
+        end
         if not firstLine
             codeStr += strChr(10)
         end
-        codeStr += fiObj.readLn
+        codeStr += lnBuf2
         firstLine := false
     end
     fiObj.close
+    if mExport.hasAttribute("UsingOldSyntax")
+        mExport.UsingOldSyntax := false
+    end
     mExport.program := codeStr
 end
 

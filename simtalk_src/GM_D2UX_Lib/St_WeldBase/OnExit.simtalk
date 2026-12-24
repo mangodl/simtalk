@@ -18,7 +18,7 @@ var pTbl : object := root.tbl_Params
 
 // 2. 释放干涉区互斥锁
 if zone /= "" and zTbl /= void
-    if zTbl.find({0, 1}..{0, *}, zone)
+    if (zTbl.RowIndex and zTbl.YDim >= 1 and zTbl.getRowNo(zone) > 0)
         zTbl[1, zone] := false
     end
 end
@@ -27,7 +27,7 @@ end
 var isTipActive : boolean := false
 if root.getAttrNo("v_TipDressActive") > 0
     isTipActive := root.v_TipDressActive
-elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "TipDress_Enabled")
+elseif pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("TipDress_Enabled") > 0)
     isTipActive := (str_to_num(pTbl["Value", "TipDress_Enabled"]) = 1)
 end
 
@@ -41,25 +41,25 @@ if isTipActive and ?.SpotCount > 0
 
     if root.getAttrNo("v_PointsPerDresser") > 0 and root.v_PointsPerDresser > 0
         ptsPerDress := root.v_PointsPerDresser
-    elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "Points_per_Dresser")
+    elseif pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("Points_per_Dresser") > 0)
         ptsPerDress := str_to_num(pTbl["Value", "Points_per_Dresser"])
-    elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "TipDress_Interval")
+    elseif pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("TipDress_Interval") > 0)
         ptsPerDress := str_to_num(pTbl["Value", "TipDress_Interval"])
     end
 
     if root.getAttrNo("v_DressersPerCapChange") > 0 and root.v_DressersPerCapChange > 0
         dressPerCap := root.v_DressersPerCapChange
-    elseif pTbl /= void and pTbl.find({0, 1}..{0, *}, "Dressers_per_Cap_change")
+    elseif pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("Dressers_per_Cap_change") > 0)
         dressPerCap := str_to_num(pTbl["Value", "Dressers_per_Cap_change"])
     end
 
-    if pTbl /= void and pTbl.find({0, 1}..{0, *}, "TipDress_Duration")
+    if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("TipDress_Duration") > 0)
         tdDuration := str_to_num(pTbl["Value", "TipDress_Duration"])
     end
-    if pTbl /= void and pTbl.find({0, 1}..{0, *}, "CapChange_Duration")
+    if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CapChange_Duration") > 0)
         capDuration := str_to_num(pTbl["Value", "CapChange_Duration"])
     end
-    if pTbl /= void and pTbl.find({0, 1}..{0, *}, "CapChange_ZoneStop")
+    if pTbl /= void and (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("CapChange_ZoneStop") > 0)
         zoneStop := (str_to_num(pTbl["Value", "CapChange_ZoneStop"]) = 1)
     end
 
@@ -120,7 +120,7 @@ if isTipActive and ?.SpotCount > 0
         end
 
         // 实时刷新左侧 HMI 分区计数显示
-        if existsObject(root.path + ".UI_RefreshDisplays")
+        if existsObject(to_str(root) + ".UI_RefreshDisplays")
             root.UI_RefreshDisplays
         end
 
@@ -130,7 +130,7 @@ if isTipActive and ?.SpotCount > 0
             pauseDur := capDuration
         end
 
-        if isCapChange and zoneStop and lineFrame /= void and existsObject(lineFrame.path + ".PauseZone")
+        if isCapChange and zoneStop and lineFrame /= void and existsObject(to_str(lineFrame) + ".PauseZone")
             lineFrame.PauseZone(dZone, true, ?)
         end
 
@@ -142,7 +142,7 @@ if isTipActive and ?.SpotCount > 0
             ?.TipDressTotalTime += pauseDur
         end
 
-        if isCapChange and zoneStop and lineFrame /= void and existsObject(lineFrame.path + ".PauseZone")
+        if isCapChange and zoneStop and lineFrame /= void and existsObject(to_str(lineFrame) + ".PauseZone")
             lineFrame.PauseZone(dZone, false, ?)
         end
     end

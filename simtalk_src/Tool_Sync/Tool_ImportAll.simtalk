@@ -79,10 +79,14 @@ for i := 1 to tbl_ScriptMap.YDim
     codeStr   := ""
     firstLine := true
     while not fi_Sync.eof
+        lineStr := fi_Sync.readLn
+        if firstLine and strLpos("//", lineStr) > 1
+            lineStr := strCopy(lineStr, strLpos("//", lineStr), strlen(lineStr))
+        end
         if not firstLine
             codeStr += strChr(10)
         end
-        codeStr += fi_Sync.readLn
+        codeStr += lineStr
         firstLine := false
     end
     fi_Sync.close
@@ -106,6 +110,9 @@ for i := 1 to tbl_ScriptMap.YDim
 
     if resolvedPath /= ""
         targetMethod := str_to_obj(resolvedPath)
+        if targetMethod.hasAttribute("UsingOldSyntax")
+            targetMethod.UsingOldSyntax := false
+        end
         targetMethod.program := codeStr
         print "[OK][Method] Imported -> ", resolvedPath
         okCount += 1
@@ -129,6 +136,7 @@ for i := 1 to tbl_ScriptMap.YDim
                 if parentObj.getAttrNo(memberName) > 0
                     v_TmpCode := codeStr
                     var tmpVarObj : object := &v_TmpCode
+                    execute("if ref(" + candPaths[cIdx] + ").hasAttribute(\"UsingOldSyntax\")" + strChr(10) + "ref(" + candPaths[cIdx] + ").UsingOldSyntax := false" + strChr(10) + "end")
                     execute(candPaths[cIdx] + ".program := " + to_str(tmpVarObj))
                     print "[OK][UDA-Method] Imported -> ", candPaths[cIdx]
                     okCount += 1

@@ -1,27 +1,28 @@
-// =============================================================================
+﻿// =============================================================================
 // Refresh_Charts.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
-// 对象路径: .GM_D2UX_Lib.Frame_LineBase.Refresh_Charts
+// 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_LineBase.Refresh_Charts
 // 功能: 对标 Magna 样例的 Robots / Stations 资源统计图口径，汇总本线全部机器人与工位
 //       的 9 项状态百分比 (0~100%) 到 tbl_StatRobots / tbl_StatStations：
 //       - Robots:   Working / Setting-up / Waiting / Moving / PoweringUpDown /
 //                   Failed / Blocked / Robot Load / Unload / Tip Dresser / Cap Changer
 //       - Stations: Working / Tooling / Waiting / Blocked / PoweringUpDown /
 //                   Failed / Stopped / Robot Load / Unload / TM Load / Unload
-// 说明: 将 Chart_Robots / Chart_Stations 的输入源指向这两张表并设为堆叠柱状图，
-//       即可 1:1 复刻 Magna 客户样例的 Resource Statistics 图例与风格。
+// 说明: 所有 Stat*Portion 属性均带 hasAttribute 安全保护，兼容全版本中英文 PS16~2404。
 // =============================================================================
 
 var i, rCol, sCol : integer
 var obj : object
 var icn : string
 var simT : real := 0.0
+var pauseVal : real
+
 if root.EventController /= void
     simT := root.EventController.SimTime
 end
 
 // 1. 刷新机器人统计表 tbl_StatRobots（行=9类状态，列=各机器人）
-if existsObject(current.path + ".tbl_StatRobots")
-    var tRob : object := str_to_obj(current.path + ".tbl_StatRobots")
+if existsObject(to_str(current) + ".tbl_StatRobots")
+    var tRob : object := str_to_obj(to_str(current) + ".tbl_StatRobots")
     tRob.delete
     tRob.ColumnIndex := true
     tRob.RowIndex    := true
@@ -42,14 +43,24 @@ if existsObject(current.path + ".tbl_StatRobots")
         icn := strToLower(obj.InternalClassName)
         if icn = "nwroboter" or icn = "pickandplace"
             rCol += 1
+            tRob.setDataType(rCol, "real")
             tRob[rCol, 0] := obj.Name
-            tRob[rCol, 1] := round(obj.StatWorkingPortion * 100.0, 2)
+
+            if obj.hasAttribute("StatWorkingPortion")
+                tRob[rCol, 1] := round(obj.StatWorkingPortion * 100.0, 2)
+            else
+                tRob[rCol, 1] := 0.0
+            end
             if obj.hasAttribute("StatSetupPortion")
                 tRob[rCol, 2] := round(obj.StatSetupPortion * 100.0, 2)
             else
                 tRob[rCol, 2] := 0.0
             end
-            tRob[rCol, 3] := round(obj.StatWaitingPortion * 100.0, 2)
+            if obj.hasAttribute("StatWaitingPortion")
+                tRob[rCol, 3] := round(obj.StatWaitingPortion * 100.0, 2)
+            else
+                tRob[rCol, 3] := 0.0
+            end
             if obj.hasAttribute("StatMovingPortion")
                 tRob[rCol, 4] := round(obj.StatMovingPortion * 100.0, 2)
             else
@@ -60,21 +71,31 @@ if existsObject(current.path + ".tbl_StatRobots")
             else
                 tRob[rCol, 5] := 0.0
             end
-            tRob[rCol, 6] := round(obj.StatFailPortion * 100.0, 2)
+            if obj.hasAttribute("StatFailPortion")
+                tRob[rCol, 6] := round(obj.StatFailPortion * 100.0, 2)
+            else
+                tRob[rCol, 6] := 0.0
+            end
             if obj.hasAttribute("StatBlockingPortion")
                 tRob[rCol, 7] := round(obj.StatBlockingPortion * 100.0, 2)
             else
                 tRob[rCol, 7] := 0.0
             end
             tRob[rCol, 8] := 0.0
-            tRob[rCol, 9] := round(obj.StatPausePortion * 100.0, 2)
+            if obj.hasAttribute("StatPausingPortion")
+                tRob[rCol, 9] := round(obj.StatPausingPortion * 100.0, 2)
+            elseif obj.hasAttribute("StatPausePortion")
+                tRob[rCol, 9] := round(obj.StatPausePortion * 100.0, 2)
+            else
+                tRob[rCol, 9] := 0.0
+            end
         end
     next
 end
 
 // 2. 刷新工位统计表 tbl_StatStations（行=9类状态，列=各工位）
-if existsObject(current.path + ".tbl_StatStations")
-    var tSt : object := str_to_obj(current.path + ".tbl_StatStations")
+if existsObject(to_str(current) + ".tbl_StatStations")
+    var tSt : object := str_to_obj(to_str(current) + ".tbl_StatStations")
     tSt.delete
     tSt.ColumnIndex := true
     tSt.RowIndex    := true
@@ -95,29 +116,57 @@ if existsObject(current.path + ".tbl_StatStations")
         icn := strToLower(obj.InternalClassName)
         if icn = "place" or icn = "station" or icn = "singleproc" or icn = "nwassembly" or icn = "assemblystation"
             sCol += 1
+            tSt.setDataType(sCol, "real")
             tSt[sCol, 0] := obj.Name
-            tSt[sCol, 1] := round(obj.StatWorkingPortion * 100.0, 2)
-            tSt[sCol, 2] := round(obj.StatSetupPortion * 100.0, 2)
-            tSt[sCol, 3] := round(obj.StatWaitingPortion * 100.0, 2)
-            tSt[sCol, 4] := round(obj.StatBlockingPortion * 100.0, 2)
+
+            if obj.hasAttribute("StatWorkingPortion")
+                tSt[sCol, 1] := round(obj.StatWorkingPortion * 100.0, 2)
+            else
+                tSt[sCol, 1] := 0.0
+            end
+            if obj.hasAttribute("StatSetupPortion")
+                tSt[sCol, 2] := round(obj.StatSetupPortion * 100.0, 2)
+            else
+                tSt[sCol, 2] := 0.0
+            end
+            if obj.hasAttribute("StatWaitingPortion")
+                tSt[sCol, 3] := round(obj.StatWaitingPortion * 100.0, 2)
+            else
+                tSt[sCol, 3] := 0.0
+            end
+            if obj.hasAttribute("StatBlockingPortion")
+                tSt[sCol, 4] := round(obj.StatBlockingPortion * 100.0, 2)
+            else
+                tSt[sCol, 4] := 0.0
+            end
             if obj.hasAttribute("StatPoweringUpDownPortion")
                 tSt[sCol, 5] := round(obj.StatPoweringUpDownPortion * 100.0, 2)
             else
                 tSt[sCol, 5] := 0.0
             end
-            tSt[sCol, 6] := round(obj.StatFailPortion * 100.0, 2)
+            if obj.hasAttribute("StatFailPortion")
+                tSt[sCol, 6] := round(obj.StatFailPortion * 100.0, 2)
+            else
+                tSt[sCol, 6] := 0.0
+            end
             if obj.hasAttribute("StatStoppedPortion")
                 tSt[sCol, 7] := round(obj.StatStoppedPortion * 100.0, 2)
             else
                 tSt[sCol, 7] := 0.0
             end
-            // 暂停占比拆分：修磨/换帽停机归入 Stopped 或单独扣除，其余辅助停机记入 Robot/TM Load
+
+            pauseVal := 0.0
+            if obj.hasAttribute("StatPausingPortion")
+                pauseVal := round(obj.StatPausingPortion * 100.0, 2)
+            elseif obj.hasAttribute("StatPausePortion")
+                pauseVal := round(obj.StatPausePortion * 100.0, 2)
+            end
             var tdPct : real := 0.0
             if simT > 0 and obj.getAttrNo("TipDressTotalTime") > 0
                 tdPct := round((obj.TipDressTotalTime / simT) * 100.0, 2)
             end
-            var pausePct : real := round(obj.StatPausePortion * 100.0, 2)
-            tSt[sCol, 8] := max(0.0, round(pausePct - tdPct, 2))
+            tSt[sCol, 8] := max(0.0, round(pauseVal - tdPct, 2))
+
             if obj.hasAttribute("StatUnplannedPortion")
                 tSt[sCol, 9] := round(obj.StatUnplannedPortion * 100.0, 2)
             else

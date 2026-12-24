@@ -26,9 +26,11 @@ end
 
 var i : integer
 var obj : object
+var icn : string
 
 for i := 1 to current.NumNodes
     obj := current.Node(i)
+    icn := strToLower(obj.InternalClassName)
     if obj.getAttrNo("TipSpotCounter") > 0
         obj.TipSpotCounter := 0
     end
@@ -44,11 +46,13 @@ for i := 1 to current.NumNodes
     if obj.getAttrNo("TipDressTotalTime") > 0
         obj.TipDressTotalTime := 0.0
     end
-    // 复位异常残留的 Paused 与入口互锁状态
-    if obj.hasAttribute("Paused")
-        obj.Paused := false
-    end
-    if obj.hasAttribute("EntranceLocked")
-        obj.EntranceLocked := false
+    // 复位异常残留的 Paused 与入口互锁状态（仅对工位/缓存/机器人，跳过 Source/Drain 等无入口对象）
+    if icn = "place" or icn = "station" or icn = "singleproc" or icn = "nwiobuffer" or icn = "buffer" or icn = "nwroboter" or icn = "pickandplace" or icn = "nwassembly" or icn = "assemblystation"
+        if obj.hasAttribute("Paused")
+            obj.Paused := false
+        end
+        if obj.hasAttribute("EntranceLocked")
+            obj.EntranceLocked := false
+        end
     end
 next

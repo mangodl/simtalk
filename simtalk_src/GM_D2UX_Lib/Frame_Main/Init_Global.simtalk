@@ -8,14 +8,14 @@
 // =============================================================================
 
 var isPackAndGo : boolean := false
-if existsObject(current.path + ".tbl_Params")
-    if tbl_Params.find({0, 1}..{0, *}, "PackAndGo_Standalone")
+if existsObject(to_str(current) + ".tbl_Params")
+    if (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("PackAndGo_Standalone") > 0)
         isPackAndGo := (str_to_num(tbl_Params["Value", "PackAndGo_Standalone"]) = 1)
     end
 end
 
 // 1. 开发模式：通过 FileInterface 精确解析外部 CSV 到 tbl_Params（Pack-and-Go 模式下自动跳过）
-if (not isPackAndGo) and modelFile /= "" and existsObject(current.path + ".Tool_Sync")
+if (not isPackAndGo) and modelFile /= "" and existsObject(to_str(current) + ".Tool_Sync")
     var slashPos : integer := strRPos("\\", modelFile)
     if slashPos = 0
         slashPos := strRPos("/", modelFile)
@@ -70,16 +70,16 @@ end
 
 // 2. 将 HMI 控件状态与内置参数表双向对齐（若用户已在 HMI 上点过开关/微调按钮，优先保留 HMI 状态）
 if current.getAttrNo("v_HMIInitialized") <= 0 or (not current.v_HMIInitialized)
-    if tbl_Params.find({0, 1}..{0, *}, "Points_per_Dresser") and current.getAttrNo("v_PointsPerDresser") > 0
+    if (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("Points_per_Dresser") > 0) and current.getAttrNo("v_PointsPerDresser") > 0
         current.v_PointsPerDresser := str_to_num(tbl_Params["Value", "Points_per_Dresser"])
     end
-    if tbl_Params.find({0, 1}..{0, *}, "Dressers_per_Cap_change") and current.getAttrNo("v_DressersPerCapChange") > 0
+    if (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("Dressers_per_Cap_change") > 0) and current.getAttrNo("v_DressersPerCapChange") > 0
         current.v_DressersPerCapChange := str_to_num(tbl_Params["Value", "Dressers_per_Cap_change"])
     end
-    if tbl_Params.find({0, 1}..{0, *}, "TipDress_Enabled") and current.getAttrNo("v_TipDressActive") > 0
+    if (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("TipDress_Enabled") > 0) and current.getAttrNo("v_TipDressActive") > 0
         current.v_TipDressActive := (str_to_num(tbl_Params["Value", "TipDress_Enabled"]) = 1)
     end
-    if tbl_Params.find({0, 1}..{0, *}, "Failure_Active") and current.getAttrNo("v_FailureActive") > 0
+    if (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("Failure_Active") > 0) and current.getAttrNo("v_FailureActive") > 0
         current.v_FailureActive := (str_to_num(tbl_Params["Value", "Failure_Active"]) = 1)
     end
     if current.getAttrNo("v_HMIInitialized") > 0
@@ -87,20 +87,20 @@ if current.getAttrNo("v_HMIInitialized") <= 0 or (not current.v_HMIInitialized)
     end
 else
     // HMI 已交互过：将最新 HMI 变量回写到 tbl_Params 保持口径一致
-    if current.getAttrNo("v_PointsPerDresser") > 0 and tbl_Params.find({0, 1}..{0, *}, "Points_per_Dresser")
+    if current.getAttrNo("v_PointsPerDresser") > 0 and (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("Points_per_Dresser") > 0)
         tbl_Params["Value", "Points_per_Dresser"] := to_str(current.v_PointsPerDresser)
     end
-    if current.getAttrNo("v_DressersPerCapChange") > 0 and tbl_Params.find({0, 1}..{0, *}, "Dressers_per_Cap_change")
+    if current.getAttrNo("v_DressersPerCapChange") > 0 and (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("Dressers_per_Cap_change") > 0)
         tbl_Params["Value", "Dressers_per_Cap_change"] := to_str(current.v_DressersPerCapChange)
     end
-    if current.getAttrNo("v_TipDressActive") > 0 and tbl_Params.find({0, 1}..{0, *}, "TipDress_Enabled")
+    if current.getAttrNo("v_TipDressActive") > 0 and (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("TipDress_Enabled") > 0)
         if current.v_TipDressActive
             tbl_Params["Value", "TipDress_Enabled"] := "1"
         else
             tbl_Params["Value", "TipDress_Enabled"] := "0"
         end
     end
-    if current.getAttrNo("v_FailureActive") > 0 and tbl_Params.find({0, 1}..{0, *}, "Failure_Active")
+    if current.getAttrNo("v_FailureActive") > 0 and (tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("Failure_Active") > 0)
         if current.v_FailureActive
             tbl_Params["Value", "Failure_Active"] := "1"
         else
@@ -127,9 +127,10 @@ if current.getAttrNo("v_Zone2_CapChanges") > 0
 end
 
 // 4. 初始化全局干涉区信号表（ZoneName -> IsLocked: boolean）
-if existsObject(current.path + ".tbl_InterlockZones")
+if existsObject(to_str(current) + ".tbl_InterlockZones")
     tbl_InterlockZones.delete
     tbl_InterlockZones.RowIndex := true
+    tbl_InterlockZones.setDataType(1, "boolean")
     tbl_InterlockZones[0, 1] := "CP_L_Zone1"
     tbl_InterlockZones[1, 1] := false
     tbl_InterlockZones[0, 2] := "CP_R_Zone1"
@@ -141,26 +142,31 @@ if existsObject(current.path + ".tbl_InterlockZones")
 end
 
 // 5. 依次触发各产线初始化（自动应用版本开关、故障开关与工位参数）
-if existsObject(current.path + ".Line_CenterPillar")
+if existsObject(to_str(current) + ".Line_CenterPillar")
     Line_CenterPillar.Init_Line
 end
-if existsObject(current.path + ".Line_Pocket")
+if existsObject(to_str(current) + ".Line_Pocket")
     Line_Pocket.Init_Line
 end
-if existsObject(current.path + ".Line_Rocker")
+if existsObject(to_str(current) + ".Line_Rocker")
     Line_Rocker.Init_Line
 end
 
 // 6. 刷新左侧 Magna 风格 HMI 显示与全局统计表
-if existsObject(current.path + ".Refresh_GlobalCharts")
+if existsObject(to_str(current) + ".Refresh_GlobalCharts")
     current.Refresh_GlobalCharts
 end
-if existsObject(current.path + ".UI_RefreshDisplays")
+if existsObject(to_str(current) + ".UI_RefreshDisplays")
     current.UI_RefreshDisplays
 end
 
-print "[Init_Global] GM D2UX 全局初始化完成 | CP:", tbl_Params["Value", "cfg_CP_Spots"],
-      " | PKT:", tbl_Params["Value", "cfg_PKT_Spots"],
-      " | RKR:", tbl_Params["Value", "cfg_RKR_ST120"],
-      " | TipDress:", current.v_TipDressActive,
-      " | Failure:", current.v_FailureActive
+if tbl_Params.RowIndex and tbl_Params.YDim >= 1 and tbl_Params.getRowNo("cfg_CP_Spots") > 0
+    print "[Init_Global] GM D2UX 全局初始化完成 | CP:", tbl_Params["Value", "cfg_CP_Spots"],
+          " | PKT:", tbl_Params["Value", "cfg_PKT_Spots"],
+          " | RKR:", tbl_Params["Value", "cfg_RKR_ST120"],
+          " | TipDress:", current.v_TipDressActive,
+          " | Failure:", current.v_FailureActive
+else
+    print "[Init_Global] GM D2UX 全局初始化完成（使用默认内置参数） | TipDress:", current.v_TipDressActive,
+          " | Failure:", current.v_FailureActive
+end

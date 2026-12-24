@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // OnExit_ST120.simtalk
 // 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.OnExit_ST120
 // 功能: 人工完成 ST120_U 下料检验装箱后放行至成品料架 Rack_FG_PKT，
@@ -9,6 +9,6 @@
 @.move
 current.OutputOK += 1
 
-if existsObject(root.path + ".UI_RefreshDisplays")
+if existsObject(to_str(root) + ".UI_RefreshDisplays")
     root.UI_RefreshDisplays
 end

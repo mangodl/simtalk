@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // Refresh_GlobalCharts.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.Frame_Main.Refresh_GlobalCharts
 // 功能: 汇总三条产线 (Center Pillar / Pocket / Rocker) 的全部机器人与工位状态占比，
@@ -13,16 +13,16 @@ var ln, srcTbl : object
 
 // 1. 先触发各子产线刷新各自的统计表
 for li := 1 to lineNames.Dim
-    if existsObject(current.path + "." + lineNames[li])
-        ln := str_to_obj(current.path + "." + lineNames[li])
-        if existsObject(ln.path + ".Refresh_Charts")
+    if existsObject(to_str(current) + "." + lineNames[li])
+        ln := str_to_obj(to_str(current) + "." + lineNames[li])
+        if existsObject(to_str(ln) + ".Refresh_Charts")
             ln.Refresh_Charts
         end
     end
 next
 
 // 2. 合并全部机器人统计 -> Frame_Main.tbl_StatRobots
-if existsObject(current.path + ".tbl_StatRobots")
+if existsObject(to_str(current) + ".tbl_StatRobots")
     tbl_StatRobots.delete
     tbl_StatRobots.ColumnIndex := true
     tbl_StatRobots.RowIndex    := true
@@ -39,10 +39,11 @@ if existsObject(current.path + ".tbl_StatRobots")
 
     dstCol := 0
     for li := 1 to lineNames.Dim
-        if existsObject(current.path + "." + lineNames[li] + ".tbl_StatRobots")
-            srcTbl := str_to_obj(current.path + "." + lineNames[li] + ".tbl_StatRobots")
+        if existsObject(to_str(current) + "." + lineNames[li] + ".tbl_StatRobots")
+            srcTbl := str_to_obj(to_str(current) + "." + lineNames[li] + ".tbl_StatRobots")
             for colIdx := 1 to srcTbl.XDim
                 dstCol += 1
+                tbl_StatRobots.setDataType(dstCol, "real")
                 tbl_StatRobots[dstCol, 0] := lineTags[li] + to_str(srcTbl[colIdx, 0])
                 for rowIdx := 1 to 9
                     tbl_StatRobots[dstCol, rowIdx] := srcTbl[colIdx, rowIdx]
@@ -53,7 +54,7 @@ if existsObject(current.path + ".tbl_StatRobots")
 end
 
 // 3. 合并全部工位统计 -> Frame_Main.tbl_StatStations
-if existsObject(current.path + ".tbl_StatStations")
+if existsObject(to_str(current) + ".tbl_StatStations")
     tbl_StatStations.delete
     tbl_StatStations.ColumnIndex := true
     tbl_StatStations.RowIndex    := true
@@ -70,10 +71,11 @@ if existsObject(current.path + ".tbl_StatStations")
 
     dstCol := 0
     for li := 1 to lineNames.Dim
-        if existsObject(current.path + "." + lineNames[li] + ".tbl_StatStations")
-            srcTbl := str_to_obj(current.path + "." + lineNames[li] + ".tbl_StatStations")
+        if existsObject(to_str(current) + "." + lineNames[li] + ".tbl_StatStations")
+            srcTbl := str_to_obj(to_str(current) + "." + lineNames[li] + ".tbl_StatStations")
             for colIdx := 1 to srcTbl.XDim
                 dstCol += 1
+                tbl_StatStations.setDataType(dstCol, "real")
                 tbl_StatStations[dstCol, 0] := lineTags[li] + to_str(srcTbl[colIdx, 0])
                 for rowIdx := 1 to 9
                     tbl_StatStations[dstCol, rowIdx] := srcTbl[colIdx, rowIdx]

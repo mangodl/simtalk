@@ -15,10 +15,10 @@ if ec /= void
 end
 
 // 无论仿真时长是否为 0，先刷新全局统计图与 HMI 显示
-if existsObject(current.path + ".Refresh_GlobalCharts")
+if existsObject(to_str(current) + ".Refresh_GlobalCharts")
     current.Refresh_GlobalCharts
 end
-if existsObject(current.path + ".UI_RefreshDisplays")
+if existsObject(to_str(current) + ".UI_RefreshDisplays")
     current.UI_RefreshDisplays
 end
 
@@ -29,6 +29,19 @@ end
 
 tbl_KPI.delete
 tbl_KPI.ColumnIndex := true
+tbl_KPI.setDataType(1,  "string")
+tbl_KPI.setDataType(2,  "string")
+tbl_KPI.setDataType(3,  "integer")
+tbl_KPI.setDataType(4,  "integer")
+tbl_KPI.setDataType(5,  "integer")
+tbl_KPI.setDataType(6,  "real")
+tbl_KPI.setDataType(7,  "integer")
+tbl_KPI.setDataType(8,  "integer")
+tbl_KPI.setDataType(9,  "integer")
+tbl_KPI.setDataType(10, "integer")
+tbl_KPI.setDataType(11, "boolean")
+tbl_KPI.setDataType(12, "boolean")
+tbl_KPI.setDataType(13, "string")
 tbl_KPI[1, 0]  := "Line"
 tbl_KPI[2, 0]  := "Mode"
 tbl_KPI[3, 0]  := "OutputOK"
@@ -62,8 +75,8 @@ end
 
 rowIdx := 0
 for i := 1 to lineNames.Dim
-    if existsObject(current.path + "." + lineNames[i])
-        ln := str_to_obj(current.path + "." + lineNames[i])
+    if existsObject(to_str(current) + "." + lineNames[i])
+        ln := str_to_obj(to_str(current) + "." + lineNames[i])
         rowIdx += 1
         tbl_KPI[1, rowIdx] := ln.Name
         tbl_KPI[2, rowIdx] := ln.LineMode

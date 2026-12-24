@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // Init_Pocket.simtalk  (Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 对象路径: .GM_D2UX_Lib.Lines_HMI.Frame_Pocket.Init_Pocket
 // 功能: Pocket 产线专属参数注入与双口径切换：
@@ -27,66 +27,66 @@ var tMarker    : real := 4.5
 var nWorkers   : integer := 1
 
 if pTbl /= void
-    if pTbl.find({0, 1}..{0, *}, "cfg_PKT_Spots")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("cfg_PKT_Spots") > 0)
         cfgSpots := str_to_num(pTbl["Value", "cfg_PKT_Spots"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_spot_robot")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_robot") > 0)
         tSpotRob := str_to_num(pTbl["Value", "t_spot_robot"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_spot_pedestal")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_spot_pedestal") > 0)
         tSpotPed := str_to_num(pTbl["Value", "t_spot_pedestal"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_clamp")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_clamp") > 0)
         tClamp := str_to_num(pTbl["Value", "t_clamp"])
     end
-    if pTbl.find({0, 1}..{0, *}, "t_move_short")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("t_move_short") > 0)
         tMoveShort := str_to_num(pTbl["Value", "t_move_short"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_OP_Load")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_OP_Load") > 0)
         tLoad := str_to_num(pTbl["Value", "PKT_OP_Load"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_OP_Unload")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_OP_Unload") > 0)
         tUnload := str_to_num(pTbl["Value", "PKT_OP_Unload"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_Turntable_Rotate")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_Turntable_Rotate") > 0)
         tTurn := str_to_num(pTbl["Value", "PKT_Turntable_Rotate"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_ST110_Jig1_Spots")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST110_Jig1_Spots") > 0)
         sJig1 := str_to_num(pTbl["Value", "PKT_ST110_Jig1_Spots"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_ST117_Stud")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST117_Stud") > 0)
         tStud := str_to_num(pTbl["Value", "PKT_ST117_Stud"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_ST118_Vision")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST118_Vision") > 0)
         tVision := str_to_num(pTbl["Value", "PKT_ST118_Vision"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_ST119_Marker")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST119_Marker") > 0)
         tMarker := str_to_num(pTbl["Value", "PKT_ST119_Marker"])
     end
-    if pTbl.find({0, 1}..{0, *}, "PKT_Workers")
+    if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_Workers") > 0)
         nWorkers := str_to_num(pTbl["Value", "PKT_Workers"])
     end
 
     if cfgSpots = 20
         current.LineMode := "20_Layout"
-        if pTbl.find({0, 1}..{0, *}, "PKT_ST110_Jig2_Spots_20")
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST110_Jig2_Spots_20") > 0)
             sJig2 := str_to_num(pTbl["Value", "PKT_ST110_Jig2_Spots_20"])
         else
             sJig2 := 12
         end
-        if pTbl.find({0, 1}..{0, *}, "PKT_ST115_Spots_20")
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST115_Spots_20") > 0)
             sST115 := str_to_num(pTbl["Value", "PKT_ST115_Spots_20"])
         else
             sST115 := 5
         end
     else
         current.LineMode := "21_Flowchart"
-        if pTbl.find({0, 1}..{0, *}, "PKT_ST110_Jig2_Spots_21")
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST110_Jig2_Spots_21") > 0)
             sJig2 := str_to_num(pTbl["Value", "PKT_ST110_Jig2_Spots_21"])
         else
             sJig2 := 10
         end
-        if pTbl.find({0, 1}..{0, *}, "PKT_ST115_Spots_21")
+        if (pTbl.RowIndex and pTbl.YDim >= 1 and pTbl.getRowNo("PKT_ST115_Spots_21") > 0)
             sST115 := str_to_num(pTbl["Value", "PKT_ST115_Spots_21"])
         else
             sST115 := 8
@@ -97,26 +97,27 @@ end
 current.WorkerCount := nWorkers
 
 // 1. ST110_G 180° 双工位转台区 (外侧人工上料 + 旋转夹紧 + 内侧夹具1/2焊接)
-if existsObject(current.path + ".ST110_G_Load")
+if existsObject(to_str(current) + ".ST110_G_Load")
     ST110_G_Load.ProcTime := tLoad
 end
-if existsObject(current.path + ".ST110_G_Turn")
+if existsObject(to_str(current) + ".ST110_G_Turn")
     // 180° 旋转 (4.5s) + 内侧定位夹紧 (2.5s) = 7.0s
     ST110_G_Turn.ProcTime := tTurn + tClamp
+    ST110_G_Turn.EntranceCtrl := "OnEnter_ST110_Turn"
     ST110_G_Turn.EntranceLocked := false
 end
-if existsObject(current.path + ".ST110_Jig1")
+if existsObject(to_str(current) + ".ST110_Jig1")
     ST110_Jig1.SpotCount := sJig1
     ST110_Jig1.ClampTime := tClamp
     ST110_Jig1.ProcTime  := sJig1 * tSpotRob + tClamp
 end
-if existsObject(current.path + ".Rob_110R1")
+if existsObject(to_str(current) + ".Rob_110R1")
     // 夹具1 -> 夹具2 内部抓放定位 (Pick 4.5 + Move 2.0 + Place 4.5 = 11.0s)
     if Rob_110R1.hasAttribute("ProcTime")
         Rob_110R1.ProcTime := 11.0
     end
 end
-if existsObject(current.path + ".ST110_Jig2")
+if existsObject(to_str(current) + ".ST110_Jig2")
     ST110_Jig2.SpotCount := sJig2
     ST110_Jig2.ClampTime := tClamp
     // 夹具2焊接 + 抓手打开确认 (0.5s): 10点=31.0s / 12点=36.6s
@@ -124,33 +125,79 @@ if existsObject(current.path + ".ST110_Jig2")
 end
 
 // 2. 120R1 串行 5 工序区 (抓出 -> 固定枪 -> 螺柱焊 -> 视觉检测 -> 打标 -> 下料)
-if existsObject(current.path + ".Rob_120R1")
+if existsObject(to_str(current) + ".Rob_120R1")
     if Rob_120R1.hasAttribute("ProcTime")
         Rob_120R1.ProcTime := 6.0
     end
+    Rob_120R1.EntranceCtrl := "OnEnter_Rob120"
+    Rob_120R1.ExitCtrl     := "OnExit_Rob120"
     Rob_120R1.EntranceLocked := false
 end
-if existsObject(current.path + ".ST115_R")
+if existsObject(to_str(current) + ".ST115_R")
     ST115_R.SpotCount := sST115
     ST115_R.ClampTime := 3.0
     // 固定焊枪按 2.4s/点 + 到位姿态调整 3.0s: 8点=22.2s / 5点=15.0s
     ST115_R.ProcTime  := sST115 * tSpotPed + 3.0
 end
-if existsObject(current.path + ".ST117_D")
+if existsObject(to_str(current) + ".ST117_D")
     ST117_D.ProcTime := tStud + tMoveShort
 end
-if existsObject(current.path + ".ST118_I")
+if existsObject(to_str(current) + ".ST118_I")
     ST118_I.ProcTime := tVision + tMoveShort
+    ST118_I.ExitCtrl := "OnVisionCheck_ST118"
 end
-if existsObject(current.path + ".ST119_T")
+if existsObject(to_str(current) + ".ST119_T")
     ST119_T.ProcTime := tMarker + tMoveShort
+    ST119_T.ExitCtrl := "OnExit_ST119"
 end
-if existsObject(current.path + ".ST120_U")
+if existsObject(to_str(current) + ".ST120_U")
     ST120_U.ProcTime := tUnload
+    ST120_U.ExitCtrl := "OnExit_ST120"
 end
 
-// 3. 同步操作员池 TM1 人数
-if existsObject(current.path + ".TM1")
+// 3. 同步操作员池 TM1 人数，并将 Broker / Workplace 动态绑定到当前运行实例（避免仍指向类库模板）
+if existsObject(to_str(current) + ".Broker_PKT")
+    if existsObject(to_str(current) + ".TM1")
+        if TM1.hasAttribute("BrokerPath")
+            TM1.BrokerPath := current.Broker_PKT
+        elseif TM1.hasAttribute("Broker")
+            TM1.Broker := current.Broker_PKT
+        end
+    end
+    if existsObject(to_str(current) + ".ST110_G_Load") and ST110_G_Load.hasAttribute("Imp")
+        ST110_G_Load.Imp.Active := true
+        ST110_G_Load.Imp.BrokerPath := current.Broker_PKT
+    end
+    if existsObject(to_str(current) + ".ST120_U") and ST120_U.hasAttribute("Imp")
+        ST120_U.Imp.Active := true
+        ST120_U.Imp.BrokerPath := current.Broker_PKT
+    end
+end
+
+if existsObject(to_str(current) + ".WP_Load") and existsObject(to_str(current) + ".ST110_G_Load")
+    if WP_Load.hasAttribute("Station")
+        WP_Load.Station := current.ST110_G_Load
+    elseif WP_Load.hasAttribute("SupportedStation")
+        WP_Load.SupportedStation := current.ST110_G_Load
+    elseif WP_Load.hasAttribute("Obj")
+        WP_Load.Obj := current.ST110_G_Load
+    else
+        print "[WARN][Init_Pocket] WP_Load 未匹配到 Station/SupportedStation/Obj，请双击 WP_Load 手动选定工位 ST110_G_Load"
+    end
+end
+if existsObject(to_str(current) + ".WP_Unload") and existsObject(to_str(current) + ".ST120_U")
+    if WP_Unload.hasAttribute("Station")
+        WP_Unload.Station := current.ST120_U
+    elseif WP_Unload.hasAttribute("SupportedStation")
+        WP_Unload.SupportedStation := current.ST120_U
+    elseif WP_Unload.hasAttribute("Obj")
+        WP_Unload.Obj := current.ST120_U
+    else
+        print "[WARN][Init_Pocket] WP_Unload 未匹配到 Station/SupportedStation/Obj，请双击 WP_Unload 手动选定工位 ST120_U"
+    end
+end
+
+if existsObject(to_str(current) + ".TM1")
     if TM1.hasAttribute("getCreationTable") and TM1.hasAttribute("setCreationTable")
         var ct : table
         ct.create

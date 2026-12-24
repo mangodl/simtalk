@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // Tool_Build_Line_Pocket.simtalk  (中英文 Plant Simulation 16~2404 通用，纯 SimTalk 2.0)
 // 用途: 幂等一键搭建 GM D2UX Pocket 产线的完整工位拓扑与 2D CAD 比例布局：
 //       1) 在 .GM_D2UX_Lib.Lines_HMI.Frame_Pocket 内搭建 1:1 对应总布置图
@@ -143,30 +143,41 @@ var tmpObj : object
 //    - 底部走廊: TM1 操作员池 + Broker_PKT + WP_Load / WP_Unload + 4.0m FootPath
 // =============================================================================
 
-// 3.1 产线专属 SimTalk 控制方法（整齐收纳于顶部 y=100，紧贴继承自 Frame_LineBase 的 y=60 栏）
+// 3.1 将所有非视觉逻辑对象（继承自 Frame_LineBase + Pocket 专属方法/统计表）
+//     统一移至 CAD 背景外缘右侧 (x=860..980)，彻底消除 CAD 图面上的蓝色 M 图标与表格遮挡
+var baseObjs : string[]  := ["Init_Line", "Reset_Line", "PauseZone", "Refresh_Charts", "tbl_StatRobots", "tbl_StatStations"]
+var baseObjY : integer[] := [60, 120, 180, 240, 300, 360]
+for i := 1 to baseObjs.Dim
+    if existsObject(pPkt + "." + baseObjs[i])
+        tmpObj := str_to_obj(pPkt + "." + baseObjs[i])
+        tmpObj.XPos := 860
+        tmpObj.YPos := baseObjY[i]
+    end
+next
+
 var pktMeths : string[]  := ["Init_Pocket", "OnEnter_ST110_Turn", "OnEnter_Rob120", "OnExit_Rob120", "OnVisionCheck_ST118", "OnExit_ST119", "OnExit_ST120"]
-var pktMethX : integer[] := [100, 200, 300, 400, 500, 600, 700]
+var pktMethY : integer[] := [60, 120, 180, 240, 300, 360, 420]
 for i := 1 to pktMeths.Dim
     if existsObject(pPkt + "." + pktMeths[i])
         tmpObj := str_to_obj(pPkt + "." + pktMeths[i])
     else
-        tmpObj := clsMethod.createObject(fPkt, pktMethX[i], 100)
+        tmpObj := clsMethod.createObject(fPkt, 960, pktMethY[i])
         tmpObj.Name := pktMeths[i]
     end
-    tmpObj.XPos := pktMethX[i]
-    tmpObj.YPos := 100
+    tmpObj.XPos := 960
+    tmpObj.YPos := pktMethY[i]
 next
 
-// 3.2 来料源与来料架 (左下外侧)
+// 3.2 来料源 (移至图外右侧后台区，避免遮挡 CAD) 与线边来料架 (左侧外围)
 var oSrc : object
 if existsObject(pPkt + ".Source_PKT")
     oSrc := str_to_obj(pPkt + ".Source_PKT")
 else
-    oSrc := clsSource.createObject(fPkt, 85, 390)
+    oSrc := clsSource.createObject(fPkt, 860, 480)
     oSrc.Name := "Source_PKT"
 end
-oSrc.XPos := 85
-oSrc.YPos := 390
+oSrc.XPos := 860
+oSrc.YPos := 480
 if oSrc.hasAttribute("Path")
     oSrc.Path := clsMuPkt
 elseif oSrc.hasAttribute("MU")
@@ -180,11 +191,11 @@ var oRackIn : object
 if existsObject(pPkt + ".Rack_In_PKT")
     oRackIn := str_to_obj(pPkt + ".Rack_In_PKT")
 else
-    oRackIn := clsRack.createObject(fPkt, 85, 500)
+    oRackIn := clsRack.createObject(fPkt, 145, 520)
     oRackIn.Name := "Rack_In_PKT"
 end
-oRackIn.XPos := 85
-oRackIn.YPos := 500
+oRackIn.XPos := 145
+oRackIn.YPos := 520
 if oRackIn.hasAttribute("Capacity")
     oRackIn.Capacity := 4
 end
@@ -192,40 +203,40 @@ oRackIn.PartNo      := "BRC08069+69737+26961+32098"
 oRackIn.BoxCapacity := 80
 oRackIn.RackSlots   := 2
 
-// 3.3 ST110_G 180° 双工位转台区 (左下: 外侧上料 + 转台旋转 + 内侧夹具1/2 + 110R1)
+// 3.3 ST110_G 180° 双工位转台区 (精确贴合 bg_pocket_layout_760.png 真实 CAD 坐标)
 var oStLoad : object
 if existsObject(pPkt + ".ST110_G_Load")
     oStLoad := str_to_obj(pPkt + ".ST110_G_Load")
 else
-    oStLoad := clsStation.createObject(fPkt, 215, 500)
+    oStLoad := clsStation.createObject(fPkt, 290, 475)
     oStLoad.Name := "ST110_G_Load"
 end
-oStLoad.XPos     := 215
-oStLoad.YPos     := 500
+oStLoad.XPos     := 290
+oStLoad.YPos     := 475
 oStLoad.ProcTime := 20.0
 
 var oStTurn : object
 if existsObject(pPkt + ".ST110_G_Turn")
     oStTurn := str_to_obj(pPkt + ".ST110_G_Turn")
 else
-    oStTurn := clsStation.createObject(fPkt, 215, 385)
+    oStTurn := clsStation.createObject(fPkt, 290, 400)
     oStTurn.Name := "ST110_G_Turn"
 end
-oStTurn.XPos           := 215
-oStTurn.YPos           := 385
+oStTurn.XPos           := 290
+oStTurn.YPos           := 400
 oStTurn.ProcTime       := 7.0
-oStTurn.EntranceCtrl   := "current.OnEnter_ST110_Turn"
+oStTurn.EntranceCtrl   := "OnEnter_ST110_Turn"
 oStTurn.EntranceLocked := false
 
 var oJig1 : object
 if existsObject(pPkt + ".ST110_Jig1")
     oJig1 := str_to_obj(pPkt + ".ST110_Jig1")
 else
-    oJig1 := clsStWeld.createObject(fPkt, 150, 265)
+    oJig1 := clsStWeld.createObject(fPkt, 255, 345)
     oJig1.Name := "ST110_Jig1"
 end
-oJig1.XPos        := 150
-oJig1.YPos        := 265
+oJig1.XPos        := 255
+oJig1.YPos        := 345
 oJig1.ParamKey    := "PKT_ST110_Jig1_Spots"
 oJig1.SpotCount   := 3
 oJig1.ClampTime   := 2.5
@@ -236,11 +247,11 @@ var oRob110 : object
 if existsObject(pPkt + ".Rob_110R1")
     oRob110 := str_to_obj(pPkt + ".Rob_110R1")
 else
-    oRob110 := clsRob.createObject(fPkt, 215, 155)
+    oRob110 := clsRob.createObject(fPkt, 263, 173)
     oRob110.Name := "Rob_110R1"
 end
-oRob110.XPos         := 215
-oRob110.YPos         := 155
+oRob110.XPos         := 263
+oRob110.YPos         := 173
 oRob110.RobotID      := "110R1"
 oRob110.AssignedZone := "Zone 1"
 if oRob110.hasAttribute("ProcTime")
@@ -251,31 +262,31 @@ var oJig2 : object
 if existsObject(pPkt + ".ST110_Jig2")
     oJig2 := str_to_obj(pPkt + ".ST110_Jig2")
 else
-    oJig2 := clsStWeld.createObject(fPkt, 285, 265)
+    oJig2 := clsStWeld.createObject(fPkt, 330, 345)
     oJig2.Name := "ST110_Jig2"
 end
-oJig2.XPos        := 285
-oJig2.YPos        := 265
+oJig2.XPos        := 330
+oJig2.YPos        := 345
 oJig2.ParamKey    := "PKT_ST110_Jig2_Spots_21"
 oJig2.SpotCount   := 10
 oJig2.ClampTime   := 2.5
 oJig2.ProcTime    := 31.0
 oJig2.DresserZone := "Zone 1"
 
-// 3.4 120R1 居中 + 右侧 5 工序顺时针弧形布局 (ST115_R -> ST117_D -> ST118_I -> ST119_T -> ST120_U)
+// 3.4 120R1 居中 + 右侧 5 工序顺时针弧形布局 (精确贴合 CAD 底座与工位轮廓)
 var oRob120 : object
 if existsObject(pPkt + ".Rob_120R1")
     oRob120 := str_to_obj(pPkt + ".Rob_120R1")
 else
-    oRob120 := clsRob.createObject(fPkt, 435, 355)
+    oRob120 := clsRob.createObject(fPkt, 468, 403)
     oRob120.Name := "Rob_120R1"
 end
-oRob120.XPos           := 435
-oRob120.YPos           := 355
+oRob120.XPos           := 468
+oRob120.YPos           := 403
 oRob120.RobotID        := "120R1"
 oRob120.AssignedZone   := "Zone 1"
-oRob120.EntranceCtrl   := "current.OnEnter_Rob120"
-oRob120.ExitCtrl       := "current.OnExit_Rob120"
+oRob120.EntranceCtrl   := "OnEnter_Rob120"
+oRob120.ExitCtrl       := "OnExit_Rob120"
 oRob120.EntranceLocked := false
 if oRob120.hasAttribute("ProcTime")
     oRob120.ProcTime := 6.0
@@ -300,68 +311,68 @@ var oSt117 : object
 if existsObject(pPkt + ".ST117_D")
     oSt117 := str_to_obj(pPkt + ".ST117_D")
 else
-    oSt117 := clsStation.createObject(fPkt, 635, 265)
+    oSt117 := clsStation.createObject(fPkt, 630, 275)
     oSt117.Name := "ST117_D"
 end
-oSt117.XPos     := 635
-oSt117.YPos     := 265
+oSt117.XPos     := 630
+oSt117.YPos     := 275
 oSt117.ProcTime := 7.5
 
 var oSt118 : object
 if existsObject(pPkt + ".ST118_I")
     oSt118 := str_to_obj(pPkt + ".ST118_I")
 else
-    oSt118 := clsStation.createObject(fPkt, 635, 385)
+    oSt118 := clsStation.createObject(fPkt, 630, 385)
     oSt118.Name := "ST118_I"
 end
-oSt118.XPos     := 635
+oSt118.XPos     := 630
 oSt118.YPos     := 385
 oSt118.ProcTime := 6.0
-oSt118.ExitCtrl := "current.OnVisionCheck_ST118"
+oSt118.ExitCtrl := "OnVisionCheck_ST118"
 
 var oSt119 : object
 if existsObject(pPkt + ".ST119_T")
     oSt119 := str_to_obj(pPkt + ".ST119_T")
 else
-    oSt119 := clsStation.createObject(fPkt, 575, 495)
+    oSt119 := clsStation.createObject(fPkt, 565, 455)
     oSt119.Name := "ST119_T"
 end
-oSt119.XPos     := 575
-oSt119.YPos     := 495
+oSt119.XPos     := 565
+oSt119.YPos     := 455
 oSt119.ProcTime := 7.0
-oSt119.ExitCtrl := "current.OnExit_ST119"
+oSt119.ExitCtrl := "OnExit_ST119"
 
 var oDump : object
 if existsObject(pPkt + ".ST_DUMP")
     oDump := str_to_obj(pPkt + ".ST_DUMP")
 else
-    oDump := clsDrain.createObject(fPkt, 690, 495)
+    oDump := clsDrain.createObject(fPkt, 625, 535)
     oDump.Name := "ST_DUMP"
 end
-oDump.XPos := 690
-oDump.YPos := 495
+oDump.XPos := 625
+oDump.YPos := 535
 
 var oSt120 : object
 if existsObject(pPkt + ".ST120_U")
     oSt120 := str_to_obj(pPkt + ".ST120_U")
 else
-    oSt120 := clsStation.createObject(fPkt, 470, 530)
+    oSt120 := clsStation.createObject(fPkt, 560, 520)
     oSt120.Name := "ST120_U"
 end
-oSt120.XPos     := 470
-oSt120.YPos     := 530
+oSt120.XPos     := 560
+oSt120.YPos     := 520
 oSt120.ProcTime := 6.0
-oSt120.ExitCtrl := "current.OnExit_ST120"
+oSt120.ExitCtrl := "OnExit_ST120"
 
 var oRackFG : object
 if existsObject(pPkt + ".Rack_FG_PKT")
     oRackFG := str_to_obj(pPkt + ".Rack_FG_PKT")
 else
-    oRackFG := clsRack.createObject(fPkt, 585, 620)
+    oRackFG := clsRack.createObject(fPkt, 665, 595)
     oRackFG.Name := "Rack_FG_PKT"
 end
-oRackFG.XPos := 585
-oRackFG.YPos := 620
+oRackFG.XPos := 665
+oRackFG.YPos := 595
 if oRackFG.hasAttribute("Capacity")
     oRackFG.Capacity := 10
 end
@@ -373,11 +384,11 @@ var oDrain : object
 if existsObject(pPkt + ".Drain_PKT")
     oDrain := str_to_obj(pPkt + ".Drain_PKT")
 else
-    oDrain := clsDrain.createObject(fPkt, 690, 620)
+    oDrain := clsDrain.createObject(fPkt, 960, 480)
     oDrain.Name := "Drain_PKT"
 end
-oDrain.XPos := 690
-oDrain.YPos := 620
+oDrain.XPos := 960
+oDrain.YPos := 480
 
 print "[1/5] Pocket 工位、机器人与线边料架 2D 落位完成 (16 个核心对象)"
 
@@ -390,20 +401,20 @@ if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
     if existsObject(pPkt + ".Broker_PKT")
         oBroker := str_to_obj(pPkt + ".Broker_PKT")
     else
-        oBroker := clsBroker.createObject(fPkt, 100, 700)
+        oBroker := clsBroker.createObject(fPkt, 860, 550)
         oBroker.Name := "Broker_PKT"
     end
-    oBroker.XPos := 100
-    oBroker.YPos := 700
+    oBroker.XPos := 860
+    oBroker.YPos := 550
 
     if existsObject(pPkt + ".TM1")
         oTM1 := str_to_obj(pPkt + ".TM1")
     else
-        oTM1 := clsWorkerPool.createObject(fPkt, 345, 705)
+        oTM1 := clsWorkerPool.createObject(fPkt, 960, 550)
         oTM1.Name := "TM1"
     end
-    oTM1.XPos := 345
-    oTM1.YPos := 705
+    oTM1.XPos := 960
+    oTM1.YPos := 550
     if oTM1.hasAttribute("BrokerPath")
         oTM1.BrokerPath := oBroker
     elseif oTM1.hasAttribute("Broker")
@@ -421,11 +432,11 @@ if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
     if existsObject(pPkt + ".WP_Load")
         oWpLoad := str_to_obj(pPkt + ".WP_Load")
     else
-        oWpLoad := clsWorkplace.createObject(fPkt, 215, 595)
+        oWpLoad := clsWorkplace.createObject(fPkt, 290, 540)
         oWpLoad.Name := "WP_Load"
     end
-    oWpLoad.XPos := 215
-    oWpLoad.YPos := 595
+    oWpLoad.XPos := 290
+    oWpLoad.YPos := 540
     if oWpLoad.hasAttribute("Station")
         oWpLoad.Station := oStLoad
     elseif oWpLoad.hasAttribute("SupportedStation")
@@ -435,11 +446,11 @@ if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
     if existsObject(pPkt + ".WP_Unload")
         oWpUnload := str_to_obj(pPkt + ".WP_Unload")
     else
-        oWpUnload := clsWorkplace.createObject(fPkt, 470, 620)
+        oWpUnload := clsWorkplace.createObject(fPkt, 560, 595)
         oWpUnload.Name := "WP_Unload"
     end
-    oWpUnload.XPos := 470
-    oWpUnload.YPos := 620
+    oWpUnload.XPos := 560
+    oWpUnload.YPos := 595
     if oWpUnload.hasAttribute("Station")
         oWpUnload.Station := oSt120
     elseif oWpUnload.hasAttribute("SupportedStation")
@@ -460,11 +471,11 @@ if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
         if existsObject(pPkt + ".FP_Load")
             oFpLoad := str_to_obj(pPkt + ".FP_Load")
         else
-            oFpLoad := clsFootPath.createObject(fPkt, 275, 655)
+            oFpLoad := clsFootPath.createObject(fPkt, 860, 620)
             oFpLoad.Name := "FP_Load"
         end
-        oFpLoad.XPos := 275
-        oFpLoad.YPos := 655
+        oFpLoad.XPos := 860
+        oFpLoad.YPos := 620
         if oFpLoad.hasAttribute("Length")
             oFpLoad.Length := 1.5
         end
@@ -472,11 +483,11 @@ if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
         if existsObject(pPkt + ".FP_Corridor")
             oFpCorr := str_to_obj(pPkt + ".FP_Corridor")
         else
-            oFpCorr := clsFootPath.createObject(fPkt, 345, 610)
+            oFpCorr := clsFootPath.createObject(fPkt, 425, 620)
             oFpCorr.Name := "FP_Corridor"
         end
-        oFpCorr.XPos := 345
-        oFpCorr.YPos := 610
+        oFpCorr.XPos := 425
+        oFpCorr.YPos := 620
         if oFpCorr.hasAttribute("Length")
             oFpCorr.Length := 4.0
         end
@@ -484,11 +495,11 @@ if clsBroker /= void and clsWorkerPool /= void and clsWorkplace /= void
         if existsObject(pPkt + ".FP_Unload")
             oFpUnload := str_to_obj(pPkt + ".FP_Unload")
         else
-            oFpUnload := clsFootPath.createObject(fPkt, 415, 665)
+            oFpUnload := clsFootPath.createObject(fPkt, 960, 620)
             oFpUnload.Name := "FP_Unload"
         end
-        oFpUnload.XPos := 415
-        oFpUnload.YPos := 665
+        oFpUnload.XPos := 960
+        oFpUnload.YPos := 620
         if oFpUnload.hasAttribute("Length")
             oFpUnload.Length := 1.5
         end
@@ -550,29 +561,14 @@ if oTM1 /= void and oWpLoad /= void and oWpUnload /= void and oFpLoad /= void an
     next
 end
 
-// 可选 2D 区域注释标题
-if clsComment /= void
-    var lblNames : string[]  := ["Lbl_PKT_Title", "Lbl_PKT_Zone1", "Lbl_PKT_R120", "Lbl_PKT_Corridor"]
-    var lblTexts : string[]  := ["GM D2UX - POCKET CELL (2D LAYOUT)", "ST110_G 180° Turntable + 110R1", "120R1 Serial 5-Station Arc", "Operator TM1 Corridor (4.0m)"]
-    var lblX     : integer[] := [385, 215, 535, 345]
-    var lblY     : integer[] := [22,  325, 325, 755]
-    for i := 1 to lblNames.Dim
-        if existsObject(pPkt + "." + lblNames[i])
-            tmpObj := str_to_obj(pPkt + "." + lblNames[i])
-        else
-            tmpObj := clsComment.createObject(fPkt, lblX[i], lblY[i])
-            tmpObj.Name := lblNames[i]
-        end
-        tmpObj.XPos := lblX[i]
-        tmpObj.YPos := lblY[i]
-        if tmpObj.hasAttribute("Comment")
-            tmpObj.Comment := lblTexts[i]
-        elseif tmpObj.hasAttribute("Text")
-            tmpObj.Text := lblTexts[i]
-        end
-    next
-end
-print "[3/5] Pocket 拓扑连线与 2D 区域标注完成"
+// 清理旧版绿底 Comment 框，保持与 Magna 样例一致的纯净 CAD 视觉
+var oldLbls : string[] := ["Lbl_PKT_Title", "Lbl_PKT_Zone1", "Lbl_PKT_R120", "Lbl_PKT_Corridor"]
+for i := 1 to oldLbls.Dim
+    if existsObject(pPkt + "." + oldLbls[i])
+        str_to_obj(pPkt + "." + oldLbls[i]).deleteObject
+    end
+next
+print "[3/5] Pocket 拓扑连线完成（已清理绿底注释框并对齐 CAD 坐标）"
 
 // =============================================================================
 // 6. 将 Line_Pocket 实例化落位到 Frame_Main 右侧主画布区 (x=460..1180)
